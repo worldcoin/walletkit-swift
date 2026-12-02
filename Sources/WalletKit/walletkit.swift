@@ -1788,16 +1788,16 @@ public protocol AuthenticatorProtocol: AnyObject, Sendable {
      *
      * If `billing_contract` bills the request's RP, the World ID first registers with it
      * (WIP-107), unless a registration is cached. `matcher` then compares the Credential image,
-     * the live capture and the challenge on an attested Flamingo Verifier, and the proof is
-     * generated from its token. The session's `r` seed is cached like [`Self::generate_proof`]'s.
+     * the live capture and the challenge on an attested Flamingo Verifier, at the strictness the
+     * request sets and with the first pipeline of the attested release that takes the captures'
+     * labels, and the proof is generated from its token. The session's `r` seed is cached like
+     * [`Self::generate_proof`]'s.
      *
      * # Arguments
      * * `proof_request` — the RP's Proof of Embedding Similarity request.
      * * `matcher` — a Flamingo Verifier client with a trusted Engine Provider.
-     * * `inputs` — the PCP's Credential image and `hashes.json`, the live capture and the
-     * challenge.
-     * * `match_strictness` — the Authenticator Provider's match strictness level, which the
-     * attested release must offer.
+     * * `inputs` — the PCP's Credential image and `hashes.json`, the labeled live capture and
+     * evidence, and the challenge, if the request has one.
      * * `billing_contract` — the environment's WIP-107 Billing Contract (see
      * `Environment::billing_contract_address`), or `None` to bill no RP.
      * * `now` — the current Unix time in seconds; the system clock if `None`.
@@ -1811,7 +1811,7 @@ public protocol AuthenticatorProtocol: AnyObject, Sendable {
      * - [`WalletKitError::Flamingo`] if the Flamingo exchange fails.
      * - Other errors if the inclusion proof, the OPRF Nodes or proof generation fail.
      */
-    func generateEmbeddingSimilarityProof(proofRequest: ProofRequest, matcher: FlamingoMatcher, inputs: EmbeddingSimilarityInputs, matchStrictness: UInt8, billingContract: String?, now: UInt64?) async throws  -> EmbeddingSimilarityOutcome
+    func generateEmbeddingSimilarityProof(proofRequest: ProofRequest, matcher: FlamingoMatcher, inputs: EmbeddingSimilarityInputs, billingContract: String?, now: UInt64?) async throws  -> EmbeddingSimilarityOutcome
     
     /**
      * Permanently destroys all credential storage data.
@@ -2523,16 +2523,16 @@ open func updateRecoveryAgent(newRecoveryAgent: String)async throws  -> String  
      *
      * If `billing_contract` bills the request's RP, the World ID first registers with it
      * (WIP-107), unless a registration is cached. `matcher` then compares the Credential image,
-     * the live capture and the challenge on an attested Flamingo Verifier, and the proof is
-     * generated from its token. The session's `r` seed is cached like [`Self::generate_proof`]'s.
+     * the live capture and the challenge on an attested Flamingo Verifier, at the strictness the
+     * request sets and with the first pipeline of the attested release that takes the captures'
+     * labels, and the proof is generated from its token. The session's `r` seed is cached like
+     * [`Self::generate_proof`]'s.
      *
      * # Arguments
      * * `proof_request` — the RP's Proof of Embedding Similarity request.
      * * `matcher` — a Flamingo Verifier client with a trusted Engine Provider.
-     * * `inputs` — the PCP's Credential image and `hashes.json`, the live capture and the
-     * challenge.
-     * * `match_strictness` — the Authenticator Provider's match strictness level, which the
-     * attested release must offer.
+     * * `inputs` — the PCP's Credential image and `hashes.json`, the labeled live capture and
+     * evidence, and the challenge, if the request has one.
      * * `billing_contract` — the environment's WIP-107 Billing Contract (see
      * `Environment::billing_contract_address`), or `None` to bill no RP.
      * * `now` — the current Unix time in seconds; the system clock if `None`.
@@ -2546,12 +2546,12 @@ open func updateRecoveryAgent(newRecoveryAgent: String)async throws  -> String  
      * - [`WalletKitError::Flamingo`] if the Flamingo exchange fails.
      * - Other errors if the inclusion proof, the OPRF Nodes or proof generation fail.
      */
-open func generateEmbeddingSimilarityProof(proofRequest: ProofRequest, matcher: FlamingoMatcher, inputs: EmbeddingSimilarityInputs, matchStrictness: UInt8, billingContract: String?, now: UInt64?)async throws  -> EmbeddingSimilarityOutcome  {
+open func generateEmbeddingSimilarityProof(proofRequest: ProofRequest, matcher: FlamingoMatcher, inputs: EmbeddingSimilarityInputs, billingContract: String?, now: UInt64?)async throws  -> EmbeddingSimilarityOutcome  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_walletkit_core_fn_method_authenticator_generate_embedding_similarity_proof(
-                        self.uniffiCloneHandle(),FfiConverterTypeProofRequest_lower(proofRequest),FfiConverterTypeFlamingoMatcher_lower(matcher),FfiConverterTypeEmbeddingSimilarityInputs_lower(inputs),FfiConverterUInt8.lower(matchStrictness),FfiConverterOptionString.lower(billingContract),FfiConverterOptionUInt64.lower(now)
+                        self.uniffiCloneHandle(),FfiConverterTypeProofRequest_lower(proofRequest),FfiConverterTypeFlamingoMatcher_lower(matcher),FfiConverterTypeEmbeddingSimilarityInputs_lower(inputs),FfiConverterOptionString.lower(billingContract),FfiConverterOptionUInt64.lower(now)
                 )
             },
             pollFunc: ffi_walletkit_core_rust_future_poll_rust_buffer,
@@ -3485,6 +3485,11 @@ public protocol CredentialProtocol: AnyObject, Sendable {
     func issuerSchemaId()  -> UInt64
     
     /**
+     * Returns the issuer-defined version of the credential.
+     */
+    func issuerVersion()  -> UInt8
+    
+    /**
      * Returns the credential's `sub` field element.
      */
     func sub()  -> FieldElement
@@ -3641,6 +3646,18 @@ open func issuerSchemaId() -> UInt64  {
     return try!  FfiConverterUInt64.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_walletkit_core_fn_method_credential_issuer_schema_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the issuer-defined version of the credential.
+     */
+open func issuerVersion() -> UInt8  {
+    return try!  FfiConverterUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_credential_issuer_version(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3824,6 +3841,21 @@ public protocol CredentialStoreProtocol: AnyObject, Sendable {
      * Returns an error if the store is not initialized or the export fails.
      */
     func exportVaultForBackup() throws  -> Data
+    
+    /**
+     * Exports the credentials of `issuer_schema_ids` as an in-memory plaintext
+     * (unencrypted) `SQLite` database, in the format of
+     * [`export_vault_for_backup`](Self::export_vault_for_backup). Every version of
+     * a selected credential is included; an ID without credentials adds nothing.
+     *
+     * Intended for transferring the credentials a user selected to another
+     * authenticator of the same account.
+     *
+     * # Errors
+     *
+     * Returns an error if the store is not initialized or the export fails.
+     */
+    func exportVaultForIssuerSchemas(issuerSchemaIds: [UInt64]) throws  -> Data
     
     /**
      * Retrieves the most recent non-expired credential matching the issuer
@@ -4173,6 +4205,29 @@ open func exportVaultForBackup()throws  -> Data  {
         uniffiCallStatus in
     uniffi_walletkit_core_fn_method_credentialstore_export_vault_for_backup(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exports the credentials of `issuer_schema_ids` as an in-memory plaintext
+     * (unencrypted) `SQLite` database, in the format of
+     * [`export_vault_for_backup`](Self::export_vault_for_backup). Every version of
+     * a selected credential is included; an ID without credentials adds nothing.
+     *
+     * Intended for transferring the credentials a user selected to another
+     * authenticator of the same account.
+     *
+     * # Errors
+     *
+     * Returns an error if the store is not initialized or the export fails.
+     */
+open func exportVaultForIssuerSchemas(issuerSchemaIds: [UInt64])throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_credentialstore_export_vault_for_issuer_schemas(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt64.lower(issuerSchemaIds),uniffiCallStatus
     )
 })
 }
@@ -5275,39 +5330,9 @@ public protocol FlamingoMatcherProtocol: AnyObject, Sendable {
     func dangerouslySkipMeasurements() throws  -> FlamingoMatcher
     
     /**
-     * Sends a WIP-201 request to the Verifier and returns the outcome and optional Engine
-     * diagnostics.
-     *
-     * Prepares an integrity session and signs the WebSocket upgrade before the request flow:
-     *
-     * - Opens a WebSocket session and verifies the enclave assignment delivered on it, including
-     * PCRs unless explicitly bypassed.
-     * - Chooses the first offered Engine configuration that the trusted Engine Provider signed,
-     * that has at most 8 response slots, and that the Verifier has loaded.
-     * - Encrypts and sends the request over the same session using the enclave's attested
-     * public key.
-     * - Decrypts the result and, on success, verifies the Flamingo Token's signature, its
-     * signing-key attestation and that its claims match the request.
-     *
-     * If the Verifier asks for a fresh assignment, the request is sent once more over a new
-     * session, choosing its configuration again.
-     *
-     * # Errors
-     *
-     * Returns [`FlamingoError::InvalidInput`] before making a network request when a caller value
-     * is unusable, or [`FlamingoError::Configuration`] if no Engine Provider, or neither trusted
-     * measurements nor the explicit measurement bypass, has been configured.
-     * Returns [`FlamingoError::NoSupportedEngine`] without sending the request when no offered
-     * configuration is available on the assigned Verifier.
-     * Native authentication failures are returned as [`FlamingoError::RequestIntegrity`].
-     * Service, transport and verification failures are returned as typed [`FlamingoError`] variants.
-     */
-    func performMatch(request: FlamingoMatchRequest) async throws  -> FlamingoMatchOutcome
-    
-    /**
      * Returns a new instance that trusts the release manifests of `engine_provider`.
      *
-     * Every request runs an Engine configuration whose release manifest this provider signed.
+     * Every request runs a pipeline of a release manifest this provider signed.
      */
     func withEngineProvider(engineProvider: FlamingoEngineProvider)  -> FlamingoMatcher
     
@@ -5460,53 +5485,9 @@ open func dangerouslySkipMeasurements()throws  -> FlamingoMatcher  {
 }
     
     /**
-     * Sends a WIP-201 request to the Verifier and returns the outcome and optional Engine
-     * diagnostics.
-     *
-     * Prepares an integrity session and signs the WebSocket upgrade before the request flow:
-     *
-     * - Opens a WebSocket session and verifies the enclave assignment delivered on it, including
-     * PCRs unless explicitly bypassed.
-     * - Chooses the first offered Engine configuration that the trusted Engine Provider signed,
-     * that has at most 8 response slots, and that the Verifier has loaded.
-     * - Encrypts and sends the request over the same session using the enclave's attested
-     * public key.
-     * - Decrypts the result and, on success, verifies the Flamingo Token's signature, its
-     * signing-key attestation and that its claims match the request.
-     *
-     * If the Verifier asks for a fresh assignment, the request is sent once more over a new
-     * session, choosing its configuration again.
-     *
-     * # Errors
-     *
-     * Returns [`FlamingoError::InvalidInput`] before making a network request when a caller value
-     * is unusable, or [`FlamingoError::Configuration`] if no Engine Provider, or neither trusted
-     * measurements nor the explicit measurement bypass, has been configured.
-     * Returns [`FlamingoError::NoSupportedEngine`] without sending the request when no offered
-     * configuration is available on the assigned Verifier.
-     * Native authentication failures are returned as [`FlamingoError::RequestIntegrity`].
-     * Service, transport and verification failures are returned as typed [`FlamingoError`] variants.
-     */
-open func performMatch(request: FlamingoMatchRequest)async throws  -> FlamingoMatchOutcome  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_walletkit_core_fn_method_flamingomatcher_perform_match(
-                        self.uniffiCloneHandle(),FfiConverterTypeFlamingoMatchRequest_lower(request)
-                )
-            },
-            pollFunc: ffi_walletkit_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_walletkit_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_walletkit_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeFlamingoMatchOutcome_lift,
-            errorHandler: FfiConverterTypeFlamingoError_lift
-        )
-}
-    
-    /**
      * Returns a new instance that trusts the release manifests of `engine_provider`.
      *
-     * Every request runs an Engine configuration whose release manifest this provider signed.
+     * Every request runs a pipeline of a release manifest this provider signed.
      */
 open func withEngineProvider(engineProvider: FlamingoEngineProvider) -> FlamingoMatcher  {
     return try!  FfiConverterTypeFlamingoMatcher_lift(try! rustCall() {
@@ -7425,8 +7406,8 @@ public protocol ProofRequestProtocol: AnyObject, Sendable {
     
     /**
      * Returns whether `challenge` is the image this request's `challenge_hash` commits to,
-     * `R(SHA-256(challenge))`. Always `false` for requests that are not a Proof of Embedding
-     * Similarity.
+     * `R(SHA-256(challenge))`. Always `false` for requests without a challenge, including those
+     * that are not a Proof of Embedding Similarity.
      *
      * The RP signs only the hash, so the challenge image it sends alongside must be checked
      * before it is used.
@@ -7554,8 +7535,8 @@ open func id() -> String  {
     
     /**
      * Returns whether `challenge` is the image this request's `challenge_hash` commits to,
-     * `R(SHA-256(challenge))`. Always `false` for requests that are not a Proof of Embedding
-     * Similarity.
+     * `R(SHA-256(challenge))`. Always `false` for requests without a challenge, including those
+     * that are not a Proof of Embedding Similarity.
      *
      * The RP signs only the hash, so the challenge image it sends alongside must be checked
      * before it is used.
@@ -10515,128 +10496,6 @@ public func FfiConverterTypeVaultChangedListener_lower(_ value: VaultChangedList
 
 
 /**
- * A Flamingo Token whose signing-key attestation, signature and claims were verified.
- *
- * The claims equal those the request implies: its `aud` and `nonce`, the hashes of the compared
- * entries and the chosen Engine configuration. Foreign callers receive an opaque handle; the token
- * and its signing-key attestation stay together in Rust for proof generation and for relaying the
- * attestation to the RP.
- */
-public protocol VerifiedFlamingoTokenProtocol: AnyObject, Sendable {
-    
-}
-/**
- * A Flamingo Token whose signing-key attestation, signature and claims were verified.
- *
- * The claims equal those the request implies: its `aud` and `nonce`, the hashes of the compared
- * entries and the chosen Engine configuration. Foreign callers receive an opaque handle; the token
- * and its signing-key attestation stay together in Rust for proof generation and for relaying the
- * attestation to the RP.
- */
-open class VerifiedFlamingoToken: VerifiedFlamingoTokenProtocol, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_walletkit_core_fn_clone_verifiedflamingotoken(self.handle, $0) }
-    }
-    // No primary constructor declared for this class.
-
-    deinit {
-        if handle == 0 {
-            // Mock objects have handle=0 don't try to free them
-            return
-        }
-
-        try! rustCall { uniffi_walletkit_core_fn_free_verifiedflamingotoken(handle, $0) }
-    }
-
-    
-
-    
-
-    
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeVerifiedFlamingoToken: FfiConverter {
-    typealias FfiType = UInt64
-    typealias SwiftType = VerifiedFlamingoToken
-
-    public static func lift(_ handle: UInt64) throws -> VerifiedFlamingoToken {
-        return VerifiedFlamingoToken(unsafeFromHandle: handle)
-    }
-
-    public static func lower(_ value: VerifiedFlamingoToken) -> UInt64 {
-        return value.uniffiCloneHandle()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VerifiedFlamingoToken {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: VerifiedFlamingoToken, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeVerifiedFlamingoToken_lift(_ handle: UInt64) throws -> VerifiedFlamingoToken {
-    return try FfiConverterTypeVerifiedFlamingoToken.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeVerifiedFlamingoToken_lower(_ value: VerifiedFlamingoToken) -> UInt64 {
-    return FfiConverterTypeVerifiedFlamingoToken.lower(value)
-}
-
-
-
-
-
-
-/**
  * A blanket implementation interface that allows the ZK Artifact source implementations to be
  * used by methods exposed to walletkit consumers.
  */
@@ -11606,13 +11465,23 @@ public struct EmbeddingSimilarityInputs: Equatable, Hashable {
      */
     public var hashesJson: Data
     /**
-     * The live capture.
+     * The live capture the pipeline compares, labeled as the pipeline's `live_capture` input,
+     * e.g. `live_frame`. It is the one to send the RP when the request asks for it
+     * (`EmbeddingSimilarityRequest::return_live_capture`).
      */
-    public var liveCapture: Data
+    public var liveCapture: LabeledInput
     /**
-     * The RP's challenge image, which must hash to the request's `challenge_hash`.
+     * Further captures that support the liveness of `live_capture`, labeled as the pipeline's
+     * `live_capture_evidence` inputs in any order, e.g. the `unilluminated_frame` of a
+     * `LightGuard` capture whose `live_capture` is the `illuminated_frame`. Empty for a
+     * single-frame capture.
      */
-    public var challenge: Data
+    public var evidence: [LabeledInput]
+    /**
+     * The RP's challenge image, which must hash to the request's `challenge_hash`, or `None`
+     * for a request without a challenge.
+     */
+    public var challenge: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -11624,14 +11493,24 @@ public struct EmbeddingSimilarityInputs: Equatable, Hashable {
          * The PCP's Orb-signed `hashes.json`, to which the `PoH` Credential's claim 0 commits.
          */hashesJson: Data, 
         /**
-         * The live capture.
-         */liveCapture: Data, 
+         * The live capture the pipeline compares, labeled as the pipeline's `live_capture` input,
+         * e.g. `live_frame`. It is the one to send the RP when the request asks for it
+         * (`EmbeddingSimilarityRequest::return_live_capture`).
+         */liveCapture: LabeledInput, 
         /**
-         * The RP's challenge image, which must hash to the request's `challenge_hash`.
-         */challenge: Data) {
+         * Further captures that support the liveness of `live_capture`, labeled as the pipeline's
+         * `live_capture_evidence` inputs in any order, e.g. the `unilluminated_frame` of a
+         * `LightGuard` capture whose `live_capture` is the `illuminated_frame`. Empty for a
+         * single-frame capture.
+         */evidence: [LabeledInput], 
+        /**
+         * The RP's challenge image, which must hash to the request's `challenge_hash`, or `None`
+         * for a request without a challenge.
+         */challenge: Data?) {
         self.credentialImage = credentialImage
         self.hashesJson = hashesJson
         self.liveCapture = liveCapture
+        self.evidence = evidence
         self.challenge = challenge
     }
 
@@ -11653,16 +11532,18 @@ public struct FfiConverterTypeEmbeddingSimilarityInputs: FfiConverterRustBuffer 
             try EmbeddingSimilarityInputs(
                 credentialImage: FfiConverterData.read(from: &buf), 
                 hashesJson: FfiConverterData.read(from: &buf), 
-                liveCapture: FfiConverterData.read(from: &buf), 
-                challenge: FfiConverterData.read(from: &buf)
+                liveCapture: FfiConverterTypeLabeledInput.read(from: &buf), 
+                evidence: FfiConverterSequenceTypeLabeledInput.read(from: &buf), 
+                challenge: FfiConverterOptionData.read(from: &buf)
         )
     }
 
     public static func write(_ value: EmbeddingSimilarityInputs, into buf: inout [UInt8]) {
         FfiConverterData.write(value.credentialImage, into: &buf)
         FfiConverterData.write(value.hashesJson, into: &buf)
-        FfiConverterData.write(value.liveCapture, into: &buf)
-        FfiConverterData.write(value.challenge, into: &buf)
+        FfiConverterTypeLabeledInput.write(value.liveCapture, into: &buf)
+        FfiConverterSequenceTypeLabeledInput.write(value.evidence, into: &buf)
+        FfiConverterOptionData.write(value.challenge, into: &buf)
     }
 }
 
@@ -11687,10 +11568,15 @@ public func FfiConverterTypeEmbeddingSimilarityInputs_lower(_ value: EmbeddingSi
  */
 public struct EmbeddingSimilarityRequest {
     /**
-     * `R(SHA-256(challenge))` of the challenge image the RP chose; see
-     * [`ProofRequest::matches_challenge`].
+     * `R(SHA-256(challenge))` of the challenge image the RP chose, or `None` for a request
+     * without a challenge; see [`ProofRequest::matches_challenge`].
      */
-    public var challengeHash: FieldElement
+    public var challengeHash: FieldElement?
+    /**
+     * Whether the RP asks for the compared live capture next to the proof, which the proof then
+     * commits to. Send it `EmbeddingSimilarityInputs::live_capture`.
+     */
+    public var returnLiveCapture: Bool
     /**
      * Whether the RP requires the proof to come with a verified Authenticator Assertion Token.
      */
@@ -11700,13 +11586,18 @@ public struct EmbeddingSimilarityRequest {
     // declare one manually.
     public init(
         /**
-         * `R(SHA-256(challenge))` of the challenge image the RP chose; see
-         * [`ProofRequest::matches_challenge`].
-         */challengeHash: FieldElement, 
+         * `R(SHA-256(challenge))` of the challenge image the RP chose, or `None` for a request
+         * without a challenge; see [`ProofRequest::matches_challenge`].
+         */challengeHash: FieldElement?, 
+        /**
+         * Whether the RP asks for the compared live capture next to the proof, which the proof then
+         * commits to. Send it `EmbeddingSimilarityInputs::live_capture`.
+         */returnLiveCapture: Bool, 
         /**
          * Whether the RP requires the proof to come with a verified Authenticator Assertion Token.
          */aatRequired: Bool) {
         self.challengeHash = challengeHash
+        self.returnLiveCapture = returnLiveCapture
         self.aatRequired = aatRequired
     }
 
@@ -11726,13 +11617,15 @@ public struct FfiConverterTypeEmbeddingSimilarityRequest: FfiConverterRustBuffer
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmbeddingSimilarityRequest {
         return
             try EmbeddingSimilarityRequest(
-                challengeHash: FfiConverterTypeFieldElement.read(from: &buf), 
+                challengeHash: FfiConverterOptionTypeFieldElement.read(from: &buf), 
+                returnLiveCapture: FfiConverterBool.read(from: &buf), 
                 aatRequired: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: EmbeddingSimilarityRequest, into buf: inout [UInt8]) {
-        FfiConverterTypeFieldElement.write(value.challengeHash, into: &buf)
+        FfiConverterOptionTypeFieldElement.write(value.challengeHash, into: &buf)
+        FfiConverterBool.write(value.returnLiveCapture, into: &buf)
         FfiConverterBool.write(value.aatRequired, into: &buf)
     }
 }
@@ -11750,285 +11643,6 @@ public func FfiConverterTypeEmbeddingSimilarityRequest_lift(_ buf: RustBuffer) t
 #endif
 public func FfiConverterTypeEmbeddingSimilarityRequest_lower(_ value: EmbeddingSimilarityRequest) -> RustBuffer {
     return FfiConverterTypeEmbeddingSimilarityRequest.lower(value)
-}
-
-
-/**
- * One Engine configuration a Relying Party accepts.
- *
- * The RP offers these tuples in order of preference. `WalletKit` runs the first one whose release
- * manifest the trusted Engine Provider signed and the assigned enclave attests.
- */
-public struct FlamingoEngineConfiguration: Equatable, Hashable {
-    /**
-     * `SHA-256` of the release manifest's JWS Payload, 32 bytes.
-     */
-    public var releaseHash: Data
-    /**
-     * Pipeline identifier defined by the release manifest, nonzero.
-     */
-    public var pipelineId: UInt16
-    /**
-     * Matching strictness level defined by the release manifest.
-     */
-    public var matchStrictness: UInt8
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * `SHA-256` of the release manifest's JWS Payload, 32 bytes.
-         */releaseHash: Data, 
-        /**
-         * Pipeline identifier defined by the release manifest, nonzero.
-         */pipelineId: UInt16, 
-        /**
-         * Matching strictness level defined by the release manifest.
-         */matchStrictness: UInt8) {
-        self.releaseHash = releaseHash
-        self.pipelineId = pipelineId
-        self.matchStrictness = matchStrictness
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FlamingoEngineConfiguration: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoEngineConfiguration: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoEngineConfiguration {
-        return
-            try FlamingoEngineConfiguration(
-                releaseHash: FfiConverterData.read(from: &buf), 
-                pipelineId: FfiConverterUInt16.read(from: &buf), 
-                matchStrictness: FfiConverterUInt8.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FlamingoEngineConfiguration, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.releaseHash, into: &buf)
-        FfiConverterUInt16.write(value.pipelineId, into: &buf)
-        FfiConverterUInt8.write(value.matchStrictness, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoEngineConfiguration_lift(_ buf: RustBuffer) throws -> FlamingoEngineConfiguration {
-    return try FfiConverterTypeFlamingoEngineConfiguration.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoEngineConfiguration_lower(_ value: FlamingoEngineConfiguration) -> RustBuffer {
-    return FfiConverterTypeFlamingoEngineConfiguration.lower(value)
-}
-
-
-/**
- * One Engine input.
- */
-public struct FlamingoEntry: Equatable, Hashable {
-    /**
-     * An encoded image or an embedding.
-     */
-    public var data: Data
-    /**
-     * How the Engine reads `data`, at most 256 bytes; defined by the pipeline.
-     */
-    public var meta: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * An encoded image or an embedding.
-         */data: Data, 
-        /**
-         * How the Engine reads `data`, at most 256 bytes; defined by the pipeline.
-         */meta: Data) {
-        self.data = data
-        self.meta = meta
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FlamingoEntry: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoEntry: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoEntry {
-        return
-            try FlamingoEntry(
-                data: FfiConverterData.read(from: &buf), 
-                meta: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FlamingoEntry, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.data, into: &buf)
-        FfiConverterData.write(value.meta, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoEntry_lift(_ buf: RustBuffer) throws -> FlamingoEntry {
-    return try FfiConverterTypeFlamingoEntry.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoEntry_lower(_ value: FlamingoEntry) -> RustBuffer {
-    return FfiConverterTypeFlamingoEntry.lower(value)
-}
-
-
-/**
- * A WIP-201 request: the Relying Party's binding and offer, and the Engine inputs.
- *
- * The Verifier interprets none of `entries`, `compare` or `hints`. The chosen pipeline's release
- * manifest lists its inputs, and `pipeline_inputs` names the entry for each of them. A Proof of
- * Embedding Similarity (WIP-202) requires the Credential image, the live capture and the
- * challenge at `compare` positions 0, 1 and 2.
- *
- * Entry buffers move into preparation; the selected payload is then encoded as canonical CBOR.
- */
-public struct FlamingoMatchRequest {
-    /**
-     * The RP's `rpId`.
-     */
-    public var aud: FieldElement
-    /**
-     * The RP's single-use nonce; must be nonzero.
-     */
-    public var nonce: FieldElement
-    /**
-     * Engine configurations the RP accepts, most preferred first.
-     */
-    public var offeredConfigurations: [FlamingoEngineConfiguration]
-    /**
-     * Inputs to the Engine, at most 8.
-     */
-    public var entries: [FlamingoEntry]
-    /**
-     * Distinct indices into `entries`, one per input of the chosen pipeline, in the order its
-     * release manifest lists them.
-     */
-    public var pipelineInputs: Data
-    /**
-     * Two to four distinct indices into `entries`; position `k` becomes `compared_entry_hash_k`.
-     */
-    public var compare: Data
-    /**
-     * Request-level Engine hints, at most 1 KiB.
-     */
-    public var hints: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * The RP's `rpId`.
-         */aud: FieldElement, 
-        /**
-         * The RP's single-use nonce; must be nonzero.
-         */nonce: FieldElement, 
-        /**
-         * Engine configurations the RP accepts, most preferred first.
-         */offeredConfigurations: [FlamingoEngineConfiguration], 
-        /**
-         * Inputs to the Engine, at most 8.
-         */entries: [FlamingoEntry], 
-        /**
-         * Distinct indices into `entries`, one per input of the chosen pipeline, in the order its
-         * release manifest lists them.
-         */pipelineInputs: Data, 
-        /**
-         * Two to four distinct indices into `entries`; position `k` becomes `compared_entry_hash_k`.
-         */compare: Data, 
-        /**
-         * Request-level Engine hints, at most 1 KiB.
-         */hints: Data) {
-        self.aud = aud
-        self.nonce = nonce
-        self.offeredConfigurations = offeredConfigurations
-        self.entries = entries
-        self.pipelineInputs = pipelineInputs
-        self.compare = compare
-        self.hints = hints
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FlamingoMatchRequest: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoMatchRequest: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoMatchRequest {
-        return
-            try FlamingoMatchRequest(
-                aud: FfiConverterTypeFieldElement.read(from: &buf), 
-                nonce: FfiConverterTypeFieldElement.read(from: &buf), 
-                offeredConfigurations: FfiConverterSequenceTypeFlamingoEngineConfiguration.read(from: &buf), 
-                entries: FfiConverterSequenceTypeFlamingoEntry.read(from: &buf), 
-                pipelineInputs: FfiConverterData.read(from: &buf), 
-                compare: FfiConverterData.read(from: &buf), 
-                hints: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FlamingoMatchRequest, into buf: inout [UInt8]) {
-        FfiConverterTypeFieldElement.write(value.aud, into: &buf)
-        FfiConverterTypeFieldElement.write(value.nonce, into: &buf)
-        FfiConverterSequenceTypeFlamingoEngineConfiguration.write(value.offeredConfigurations, into: &buf)
-        FfiConverterSequenceTypeFlamingoEntry.write(value.entries, into: &buf)
-        FfiConverterData.write(value.pipelineInputs, into: &buf)
-        FfiConverterData.write(value.compare, into: &buf)
-        FfiConverterData.write(value.hints, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoMatchRequest_lift(_ buf: RustBuffer) throws -> FlamingoMatchRequest {
-    return try FfiConverterTypeFlamingoMatchRequest.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoMatchRequest_lower(_ value: FlamingoMatchRequest) -> RustBuffer {
-    return FfiConverterTypeFlamingoMatchRequest.lower(value)
 }
 
 
@@ -12098,6 +11712,75 @@ public func FfiConverterTypeKnownAuthenticator_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeKnownAuthenticator_lower(_ value: KnownAuthenticator) -> RustBuffer {
     return FfiConverterTypeKnownAuthenticator.lower(value)
+}
+
+
+/**
+ * One capture, labeled as the pipeline input it fills.
+ */
+public struct LabeledInput: Equatable, Hashable {
+    /**
+     * The `label` of the pipeline input, e.g. `live_frame` or `illuminated_frame`.
+     */
+    public var label: String
+    /**
+     * The encoded image.
+     */
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The `label` of the pipeline input, e.g. `live_frame` or `illuminated_frame`.
+         */label: String, 
+        /**
+         * The encoded image.
+         */data: Data) {
+        self.label = label
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LabeledInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLabeledInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LabeledInput {
+        return
+            try LabeledInput(
+                label: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LabeledInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLabeledInput_lift(_ buf: RustBuffer) throws -> LabeledInput {
+    return try FfiConverterTypeLabeledInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLabeledInput_lower(_ value: LabeledInput) -> RustBuffer {
+    return FfiConverterTypeLabeledInput.lower(value)
 }
 
 
@@ -14294,8 +13977,9 @@ enum FlamingoError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
     case Configuration(String
     )
     /**
-     * No offered Engine configuration is signed by the trusted Engine Provider, within the
-     * accepted response slot count, and loaded on the assigned Verifier. Nothing was sent.
+     * The assigned Verifier's release is not signed by the trusted Engine Provider, or has no
+     * WIP-202 pipeline that offers the request's strictness, has at most 8 response slots and
+     * takes the supplied captures. Nothing was sent.
      */
     case NoSupportedEngine
     /**
@@ -15285,105 +14969,6 @@ public func FfiConverterTypeFlamingoInputFailureReason_lift(_ buf: RustBuffer) t
 #endif
 public func FfiConverterTypeFlamingoInputFailureReason_lower(_ value: FlamingoInputFailureReason) -> RustBuffer {
     return FfiConverterTypeFlamingoInputFailureReason.lower(value)
-}
-
-
-
-/**
- * The outcome of a Flamingo request.
- */
-
-public enum FlamingoMatchOutcome {
-    
-    /**
-     * The Engine passed, and `WalletKit` verified the Flamingo Token.
-     */
-    case matched(
-        /**
-         * Verified token handle for proof consumers.
-         */token: VerifiedFlamingoToken, 
-        /**
-         * The offered configuration the Verifier ran.
-         */configuration: FlamingoEngineConfiguration, 
-        /**
-         * Engine diagnostics, not covered by the token.
-         */debugReport: FlamingoDebugReport
-    )
-    /**
-     * The response reported a rejection. An unsigned rejection does not authenticate its sender.
-     */
-    case rejected(
-        /**
-         * Structured input or biometric rejection.
-         */reason: FlamingoMatchRejection, 
-        /**
-         * Engine diagnostics, if produced before rejection.
-         */debugReport: FlamingoDebugReport
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoMatchOutcome: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoMatchOutcome: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoMatchOutcome
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoMatchOutcome {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .matched(token: try FfiConverterTypeVerifiedFlamingoToken.read(from: &buf), configuration: try FfiConverterTypeFlamingoEngineConfiguration.read(from: &buf), debugReport: try FfiConverterTypeFlamingoDebugReport.read(from: &buf)
-        )
-        
-        case 2: return .rejected(reason: try FfiConverterTypeFlamingoMatchRejection.read(from: &buf), debugReport: try FfiConverterTypeFlamingoDebugReport.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoMatchOutcome, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .matched(token,configuration,debugReport):
-            writeInt(&buf, Int32(1))
-            FfiConverterTypeVerifiedFlamingoToken.write(token, into: &buf)
-            FfiConverterTypeFlamingoEngineConfiguration.write(configuration, into: &buf)
-            FfiConverterTypeFlamingoDebugReport.write(debugReport, into: &buf)
-            
-        
-        case let .rejected(reason,debugReport):
-            writeInt(&buf, Int32(2))
-            FfiConverterTypeFlamingoMatchRejection.write(reason, into: &buf)
-            FfiConverterTypeFlamingoDebugReport.write(debugReport, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoMatchOutcome_lift(_ buf: RustBuffer) throws -> FlamingoMatchOutcome {
-    return try FfiConverterTypeFlamingoMatchOutcome.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoMatchOutcome_lower(_ value: FlamingoMatchOutcome) -> RustBuffer {
-    return FfiConverterTypeFlamingoMatchOutcome.lower(value)
 }
 
 
@@ -18434,6 +18019,30 @@ fileprivate struct FfiConverterOptionTypeCredential: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFieldElement: FfiConverterRustBuffer {
+    typealias SwiftType = FieldElement?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFieldElement.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFieldElement.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEmbeddingSimilarityRequest: FfiConverterRustBuffer {
     typealias SwiftType = EmbeddingSimilarityRequest?
 
@@ -18801,56 +18410,6 @@ fileprivate struct FfiConverterSequenceTypeCredentialRecord: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeFlamingoEngineConfiguration: FfiConverterRustBuffer {
-    typealias SwiftType = [FlamingoEngineConfiguration]
-
-    public static func write(_ value: [FlamingoEngineConfiguration], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeFlamingoEngineConfiguration.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FlamingoEngineConfiguration] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [FlamingoEngineConfiguration]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeFlamingoEngineConfiguration.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeFlamingoEntry: FfiConverterRustBuffer {
-    typealias SwiftType = [FlamingoEntry]
-
-    public static func write(_ value: [FlamingoEntry], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeFlamingoEntry.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FlamingoEntry] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [FlamingoEntry]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeFlamingoEntry.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeKnownAuthenticator: FfiConverterRustBuffer {
     typealias SwiftType = [KnownAuthenticator]
 
@@ -18868,6 +18427,31 @@ fileprivate struct FfiConverterSequenceTypeKnownAuthenticator: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeKnownAuthenticator.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLabeledInput: FfiConverterRustBuffer {
+    typealias SwiftType = [LabeledInput]
+
+    public static func write(_ value: [LabeledInput], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLabeledInput.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LabeledInput] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LabeledInput]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLabeledInput.read(from: &buf))
         }
         return seq
     }
@@ -19390,7 +18974,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_authenticator_update_recovery_agent() != 20545) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_authenticator_generate_embedding_similarity_proof() != 26182) {
+    if (uniffi_walletkit_core_checksum_method_authenticator_generate_embedding_similarity_proof() != 16876) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_authenticator_destroy_storage() != 22479) {
@@ -19426,6 +19010,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_credential_issuer_schema_id() != 30304) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_walletkit_core_checksum_method_credential_issuer_version() != 35332) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_walletkit_core_checksum_method_credential_sub() != 10460) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19441,10 +19028,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_flamingomatcher_dangerously_skip_measurements() != 65148) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_flamingomatcher_perform_match() != 59901) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_walletkit_core_checksum_method_flamingomatcher_with_engine_provider() != 51219) {
+    if (uniffi_walletkit_core_checksum_method_flamingomatcher_with_engine_provider() != 16873) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_flamingomatcher_with_headers() != 64974) {
@@ -19567,7 +19151,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_proofrequest_id() != 61200) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_proofrequest_matches_challenge() != 52845) {
+    if (uniffi_walletkit_core_checksum_method_proofrequest_matches_challenge() != 57522) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_proofrequest_proof_type() != 15724) {
@@ -19610,6 +19194,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_credentialstore_export_vault_for_backup() != 38118) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_credentialstore_export_vault_for_issuer_schemas() != 22620) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_credentialstore_fetch_credential() != 52327) {

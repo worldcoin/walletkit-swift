@@ -27,9 +27,9 @@ let package = Package(
         ),
         .binaryTarget(
             name: "walletkit_coreFFI",
-            url: "https://api.github.com/repos/worldcoin/walletkit-swift/releases/assets/800163797.zip",
-            checksum: "f569eefadc9aac92b2cb363f6dac508192e8814ca559ba32efd39f0b8a2b8c44"
+            url: "https://api.github.com/repos/worldcoin/walletkit-swift/releases/assets/824467958.zip",
+            checksum: "ca61372949f75da4dc9f48315979ac53e4de0119fd169a5a8dc0a78649c907cf"
         )
     ]
 )
-// Release version: 0.32.3
+// Release version: 0.33.0

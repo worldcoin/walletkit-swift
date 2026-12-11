@@ -1784,10 +1784,26 @@ public protocol AuthenticatorProtocol: AnyObject, Sendable {
     func updateRecoveryAgent(newRecoveryAgent: String) async throws  -> String
     
     /**
+     * The `issuer_schema_id` of the Credential that
+     * [`Self::generate_embedding_similarity_proof`] proves for `proof_request`: the first one the
+     * request names that the holder has within the item's `genesis_issued_at_min` and
+     * `expires_at_min`, as the request lists them in the RP's order of preference. Read that
+     * Credential's image and binding for the proof.
+     *
+     * # Errors
+     * - [`WalletKitError::InvalidInput`] if the request is not a Proof of Embedding Similarity
+     * request.
+     * - [`WalletKitError::UnfulfillableRequest`] if the holder has none of the Credentials the
+     * request names within their date bounds.
+     */
+    func embeddingSimilarityCredential(proofRequest: ProofRequest, now: UInt64?) throws  -> UInt64
+    
+    /**
      * Generates a Proof of Embedding Similarity (WIP-202) for `proof_request`.
      *
-     * If `billing_contract` bills the request's RP, the World ID first registers with it
-     * (WIP-107), unless a registration is cached. `matcher` then compares the Credential image,
+     * If `billing_contract` bills the request's RP and the request asks for the `PoH` Credential,
+     * the World ID first registers with it (WIP-107), unless a registration is cached. A request
+     * for the Selfie Check Credential is not billed. `matcher` then compares the Credential image,
      * the live capture and the challenge on an attested Flamingo Verifier, at the strictness the
      * request sets and with the first pipeline of the attested release that takes the captures'
      * labels, and the proof is generated from its token. The session's `r` seed is cached like
@@ -1796,17 +1812,19 @@ public protocol AuthenticatorProtocol: AnyObject, Sendable {
      * # Arguments
      * * `proof_request` — the RP's Proof of Embedding Similarity request.
      * * `matcher` — a Flamingo Verifier client with a trusted Engine Provider.
-     * * `inputs` — the PCP's Credential image and `hashes.json`, the labeled live capture and
-     * evidence, and the challenge, if the request has one.
+     * * `inputs` — the Credential image and what binds it to the requested Credential, the
+     * labeled live capture and evidence, and the challenge, if the request has one.
      * * `billing_contract` — the environment's WIP-107 Billing Contract (see
      * `Environment::billing_contract_address`), or `None` to bill no RP.
      * * `now` — the current Unix time in seconds; the system clock if `None`.
      *
      * # Errors
      * - [`WalletKitError::InvalidInput`] if the request is not a Proof of Embedding Similarity
-     * request or `billing_contract` is not an address.
-     * - [`WalletKitError::UnfulfillableRequest`] if no stored, unexpired credential is the one the
-     * request asks for. This is checked before any network call.
+     * request, `billing_contract` is not an address or a Selfie Check binding does not hold
+     * three AMPC shares.
+     * - [`WalletKitError::UnfulfillableRequest`] if no stored, unexpired credential is one the
+     * request names within its date bounds. This is checked before any network call. The proof uses the first held,
+     * as [`Self::embedding_similarity_credential`] returns.
      * - [`WalletKitError::BillingCapacityExhausted`] and other errors of the billing registration.
      * - [`WalletKitError::Flamingo`] if the Flamingo exchange fails.
      * - Other errors if the inclusion proof, the OPRF Nodes or proof generation fail.
@@ -2519,10 +2537,35 @@ open func updateRecoveryAgent(newRecoveryAgent: String)async throws  -> String  
 }
     
     /**
+     * The `issuer_schema_id` of the Credential that
+     * [`Self::generate_embedding_similarity_proof`] proves for `proof_request`: the first one the
+     * request names that the holder has within the item's `genesis_issued_at_min` and
+     * `expires_at_min`, as the request lists them in the RP's order of preference. Read that
+     * Credential's image and binding for the proof.
+     *
+     * # Errors
+     * - [`WalletKitError::InvalidInput`] if the request is not a Proof of Embedding Similarity
+     * request.
+     * - [`WalletKitError::UnfulfillableRequest`] if the holder has none of the Credentials the
+     * request names within their date bounds.
+     */
+open func embeddingSimilarityCredential(proofRequest: ProofRequest, now: UInt64?)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeWalletKitError_lift) {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_authenticator_embedding_similarity_credential(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeProofRequest_lower(proofRequest),
+        FfiConverterOptionUInt64.lower(now),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Generates a Proof of Embedding Similarity (WIP-202) for `proof_request`.
      *
-     * If `billing_contract` bills the request's RP, the World ID first registers with it
-     * (WIP-107), unless a registration is cached. `matcher` then compares the Credential image,
+     * If `billing_contract` bills the request's RP and the request asks for the `PoH` Credential,
+     * the World ID first registers with it (WIP-107), unless a registration is cached. A request
+     * for the Selfie Check Credential is not billed. `matcher` then compares the Credential image,
      * the live capture and the challenge on an attested Flamingo Verifier, at the strictness the
      * request sets and with the first pipeline of the attested release that takes the captures'
      * labels, and the proof is generated from its token. The session's `r` seed is cached like
@@ -2531,17 +2574,19 @@ open func updateRecoveryAgent(newRecoveryAgent: String)async throws  -> String  
      * # Arguments
      * * `proof_request` — the RP's Proof of Embedding Similarity request.
      * * `matcher` — a Flamingo Verifier client with a trusted Engine Provider.
-     * * `inputs` — the PCP's Credential image and `hashes.json`, the labeled live capture and
-     * evidence, and the challenge, if the request has one.
+     * * `inputs` — the Credential image and what binds it to the requested Credential, the
+     * labeled live capture and evidence, and the challenge, if the request has one.
      * * `billing_contract` — the environment's WIP-107 Billing Contract (see
      * `Environment::billing_contract_address`), or `None` to bill no RP.
      * * `now` — the current Unix time in seconds; the system clock if `None`.
      *
      * # Errors
      * - [`WalletKitError::InvalidInput`] if the request is not a Proof of Embedding Similarity
-     * request or `billing_contract` is not an address.
-     * - [`WalletKitError::UnfulfillableRequest`] if no stored, unexpired credential is the one the
-     * request asks for. This is checked before any network call.
+     * request, `billing_contract` is not an address or a Selfie Check binding does not hold
+     * three AMPC shares.
+     * - [`WalletKitError::UnfulfillableRequest`] if no stored, unexpired credential is one the
+     * request names within its date bounds. This is checked before any network call. The proof uses the first held,
+     * as [`Self::embedding_similarity_credential`] returns.
      * - [`WalletKitError::BillingCapacityExhausted`] and other errors of the billing registration.
      * - [`WalletKitError::Flamingo`] if the Flamingo exchange fails.
      * - Other errors if the inclusion proof, the OPRF Nodes or proof generation fail.
@@ -3145,10 +3190,21 @@ public protocol CheckedRegistrationProtocol: AnyObject, Sendable {
      * Carries out the registration and sends the response (WIP-109 §3.7.4 and §3.7.5).
      *
      * Call it only after the user consented and the platform's user verification succeeded,
-     * also for an authenticator that is already registered (WIP-109 §3.7.3). `vault` is the
-     * `CredentialStore::export_vault_for_backup` output, only if the user chose to share it; a
-     * vault over [`MAX_VAULT_SIZE`] is left out. `authenticators` names the account's other
-     * authenticators.
+     * also for an authenticator that is already registered (WIP-109 §3.7.3). `authenticators`
+     * names the account's other authenticators.
+     *
+     * `transfer` holds what the user chose to transfer. Its vault is the
+     * `CredentialStore::export_vault_for_issuer_schemas` output for the selected issuer
+     * schemas, or `None` if the user selected no credentials. Its attachments are data to
+     * transfer outside the vault, each of a kind in
+     * [`supported_attachment_kinds`](Self::supported_attachment_kinds). Attachments not tied
+     * to a credential may be sent without a vault.
+     *
+     * The vault and attachments are opaque here, so the host is responsible for what this
+     * cannot check: that the vault holds only credentials of the issuer schemas in
+     * [`supported_issuer_schema_ids`](Self::supported_issuer_schema_ids), if the request
+     * declares them, and that an attachment tied to a credential is sent only if that
+     * credential is in the vault.
      *
      * Unless the authenticator is already registered, this submits `InsertAuthenticator` and
      * tracks it until it is final on-chain or definitively failed. An insertion is never
@@ -3161,8 +3217,17 @@ public protocol CheckedRegistrationProtocol: AnyObject, Sendable {
      * Returns [`ApproverError::ApproverMismatch`] if `approver` is not the authenticator that
      * [`IncomingRegistration::check`] checked, or [`ApproverError::AlreadyHandled`] if the
      * registration was already decided.
+     *
+     * Two errors are returned before anything is submitted or sent, and leave the session
+     * open, so that the host may retry with another selection or explicitly abort:
+     * [`ApproverError::UnsupportedAttachment`] for an attachment whose kind the request does
+     * not list as supported, and [`ApproverError::TransferTooLarge`] if the vault and
+     * attachments together exceed [`MAX_TRANSFER_SIZE`] or the whole response, with the
+     * authenticator names and attachment kinds, exceeds the response limit. A response that
+     * cannot be encoded for another reason returns [`ApproverError::InvalidResponse`], with
+     * the session left open as well.
      */
-    func approve(approver: Authenticator, vault: Data?, authenticators: [KnownAuthenticator]) async throws  -> ApprovalOutcome
+    func approve(approver: Authenticator, transfer: CredentialTransfer, authenticators: [KnownAuthenticator]) async throws  -> ApprovalOutcome
     
     /**
      * Returns the class the new authenticator asks for.
@@ -3189,6 +3254,20 @@ public protocol CheckedRegistrationProtocol: AnyObject, Sendable {
      * Returns [`ApproverError::AlreadyHandled`] if the registration was already decided.
      */
     func reject() async throws  -> Bool
+    
+    /**
+     * Returns the attachment kinds the new authenticator declares it can handle, or `None` if
+     * it declares none. The list is self-reported. Only attachments of these kinds can be
+     * sent; without a list, none can.
+     */
+    func supportedAttachmentKinds()  -> [String]?
+    
+    /**
+     * Returns the issuer schemas the new authenticator declares it supports, or `None` if it
+     * declares none. The list is self-reported. If it is present, offer the user only
+     * credentials of these issuer schemas to transfer.
+     */
+    func supportedIssuerSchemaIds()  -> [UInt64]?
     
     /**
      * Returns how many seconds are left until the response is due, e.g. to show how long the
@@ -3282,10 +3361,21 @@ open func abort()async throws  -> Bool  {
      * Carries out the registration and sends the response (WIP-109 §3.7.4 and §3.7.5).
      *
      * Call it only after the user consented and the platform's user verification succeeded,
-     * also for an authenticator that is already registered (WIP-109 §3.7.3). `vault` is the
-     * `CredentialStore::export_vault_for_backup` output, only if the user chose to share it; a
-     * vault over [`MAX_VAULT_SIZE`] is left out. `authenticators` names the account's other
-     * authenticators.
+     * also for an authenticator that is already registered (WIP-109 §3.7.3). `authenticators`
+     * names the account's other authenticators.
+     *
+     * `transfer` holds what the user chose to transfer. Its vault is the
+     * `CredentialStore::export_vault_for_issuer_schemas` output for the selected issuer
+     * schemas, or `None` if the user selected no credentials. Its attachments are data to
+     * transfer outside the vault, each of a kind in
+     * [`supported_attachment_kinds`](Self::supported_attachment_kinds). Attachments not tied
+     * to a credential may be sent without a vault.
+     *
+     * The vault and attachments are opaque here, so the host is responsible for what this
+     * cannot check: that the vault holds only credentials of the issuer schemas in
+     * [`supported_issuer_schema_ids`](Self::supported_issuer_schema_ids), if the request
+     * declares them, and that an attachment tied to a credential is sent only if that
+     * credential is in the vault.
      *
      * Unless the authenticator is already registered, this submits `InsertAuthenticator` and
      * tracks it until it is final on-chain or definitively failed. An insertion is never
@@ -3298,13 +3388,22 @@ open func abort()async throws  -> Bool  {
      * Returns [`ApproverError::ApproverMismatch`] if `approver` is not the authenticator that
      * [`IncomingRegistration::check`] checked, or [`ApproverError::AlreadyHandled`] if the
      * registration was already decided.
+     *
+     * Two errors are returned before anything is submitted or sent, and leave the session
+     * open, so that the host may retry with another selection or explicitly abort:
+     * [`ApproverError::UnsupportedAttachment`] for an attachment whose kind the request does
+     * not list as supported, and [`ApproverError::TransferTooLarge`] if the vault and
+     * attachments together exceed [`MAX_TRANSFER_SIZE`] or the whole response, with the
+     * authenticator names and attachment kinds, exceeds the response limit. A response that
+     * cannot be encoded for another reason returns [`ApproverError::InvalidResponse`], with
+     * the session left open as well.
      */
-open func approve(approver: Authenticator, vault: Data?, authenticators: [KnownAuthenticator])async throws  -> ApprovalOutcome  {
+open func approve(approver: Authenticator, transfer: CredentialTransfer, authenticators: [KnownAuthenticator])async throws  -> ApprovalOutcome  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_walletkit_core_fn_method_checkedregistration_approve(
-                        self.uniffiCloneHandle(),FfiConverterTypeAuthenticator_lower(approver),FfiConverterOptionData.lower(vault),FfiConverterSequenceTypeKnownAuthenticator.lower(authenticators)
+                        self.uniffiCloneHandle(),FfiConverterTypeAuthenticator_lower(approver),FfiConverterTypeCredentialTransfer_lower(transfer),FfiConverterSequenceTypeKnownAuthenticator.lower(authenticators)
                 )
             },
             pollFunc: ffi_walletkit_core_rust_future_poll_rust_buffer,
@@ -3374,6 +3473,34 @@ open func reject()async throws  -> Bool  {
             liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeApproverError_lift
         )
+}
+    
+    /**
+     * Returns the attachment kinds the new authenticator declares it can handle, or `None` if
+     * it declares none. The list is self-reported. Only attachments of these kinds can be
+     * sent; without a list, none can.
+     */
+open func supportedAttachmentKinds() -> [String]?  {
+    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_checkedregistration_supported_attachment_kinds(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the issuer schemas the new authenticator declares it supports, or `None` if it
+     * declares none. The list is self-reported. If it is present, offer the user only
+     * credentials of these issuer schemas to transfer.
+     */
+open func supportedIssuerSchemaIds() -> [UInt64]?  {
+    return try!  FfiConverterOptionSequenceUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_checkedregistration_supported_issuer_schema_ids(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5632,6 +5759,20 @@ public protocol IncomingRegistrationProtocol: AnyObject, Sendable {
     func rejectName() async throws  -> Bool
     
     /**
+     * Returns the attachment kinds the new authenticator declares it can handle, or `None` if
+     * it declares none. The list is self-reported. Only attachments of these kinds can be
+     * sent; without a list, none can.
+     */
+    func supportedAttachmentKinds()  -> [String]?
+    
+    /**
+     * Returns the issuer schemas the new authenticator declares it supports, or `None` if it
+     * declares none. The list is self-reported. If it is present, offer the user only
+     * credentials of these issuer schemas to transfer.
+     */
+    func supportedIssuerSchemaIds()  -> [UInt64]?
+    
+    /**
      * Returns how many seconds are left until the response is due.
      */
     func timeRemainingSecs()  -> UInt64
@@ -5768,6 +5909,34 @@ open func rejectName()async throws  -> Bool  {
             liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeApproverError_lift
         )
+}
+    
+    /**
+     * Returns the attachment kinds the new authenticator declares it can handle, or `None` if
+     * it declares none. The list is self-reported. Only attachments of these kinds can be
+     * sent; without a list, none can.
+     */
+open func supportedAttachmentKinds() -> [String]?  {
+    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_incomingregistration_supported_attachment_kinds(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the issuer schemas the new authenticator declares it supports, or `None` if it
+     * declares none. The list is self-reported. If it is present, offer the user only
+     * credentials of these issuer schemas to transfer.
+     */
+open func supportedIssuerSchemaIds() -> [UInt64]?  {
+    return try!  FfiConverterOptionSequenceUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_incomingregistration_supported_issuer_schema_ids(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -8262,19 +8431,27 @@ open class RegistrationRequester: RegistrationRequesterProtocol, @unchecked Send
      * Starts a session for the authenticator derived from `seed` and publishes its request on
      * `bridge`, whose domain goes into the Pairing URI.
      *
+     * `supported_issuer_schema_ids` declares the issuer schemas whose credentials this
+     * authenticator can use, so that the Approving Authenticator offers only those.
+     * `supported_attachment_kinds` declares the attachment kinds it can handle; attachments of
+     * any other kind are not sent, and ignored if received. `None` declares nothing, so no
+     * attachments are received.
+     *
      * This blocks while it derives the transport key with Argon2id (64 MiB). In a browser, call
      * it from a Web Worker.
      *
      * # Errors
      *
-     * Returns an error if the seed or name is invalid, the CSPRNG is unavailable, the request
-     * cannot be encoded or encrypted, or the bridge does not store it.
+     * Returns an error if the seed or name is invalid, the declared issuer schemas and
+     * attachment kinds do not fit in the request, the CSPRNG is unavailable, the request cannot
+     * be encoded or encrypted, or the bridge does not store it. Repeated entries in
+     * `supported_issuer_schema_ids` or `supported_attachment_kinds` are sent once.
      */
-public static func start(seed: Data, `class`: RequestedClass, name: String?, bridge: BridgeClient)async throws  -> RegistrationRequester  {
+public static func start(seed: Data, `class`: RequestedClass, name: String?, supportedIssuerSchemaIds: [UInt64]?, supportedAttachmentKinds: [String]?, bridge: BridgeClient)async throws  -> RegistrationRequester  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_walletkit_core_fn_constructor_registrationrequester_start(FfiConverterData.lower(seed),FfiConverterTypeRequestedClass_lower(`class`),FfiConverterOptionString.lower(name),FfiConverterTypeBridgeClient_lower(bridge)
+                uniffi_walletkit_core_fn_constructor_registrationrequester_start(FfiConverterData.lower(seed),FfiConverterTypeRequestedClass_lower(`class`),FfiConverterOptionString.lower(name),FfiConverterOptionSequenceUInt64.lower(supportedIssuerSchemaIds),FfiConverterOptionSequenceString.lower(supportedAttachmentKinds),FfiConverterTypeBridgeClient_lower(bridge)
                 )
             },
             pollFunc: ffi_walletkit_core_rust_future_poll_u64,
@@ -8479,13 +8656,21 @@ public func FfiConverterTypeRegistrationRequester_lower(_ value: RegistrationReq
 public protocol RegistrationResultProtocol: AnyObject, Sendable {
     
     /**
+     * Returns how many attachments [`Registered::attachments`] will hold: those the Approving
+     * Authenticator included whose kind this session declared. Attachments of other kinds were
+     * ignored and are not counted.
+     */
+    func attachmentCount()  -> UInt64
+    
+    /**
      * Returns the names of the account's other authenticators known to the Approving
      * Authenticator.
      */
     func authenticators()  -> [KnownAuthenticator]
     
     /**
-     * Returns whether the Approving Authenticator included a credential vault backup.
+     * Returns whether the Approving Authenticator included a vault with the credentials the
+     * user selected.
      *
      * The vault bytes themselves are returned in [`Registered::vault_backup`] only after
      * [`RegistrationRequester::verify`](super::RegistrationRequester::verify) confirms the
@@ -8562,6 +8747,20 @@ open class RegistrationResult: RegistrationResultProtocol, @unchecked Sendable {
 
     
     /**
+     * Returns how many attachments [`Registered::attachments`] will hold: those the Approving
+     * Authenticator included whose kind this session declared. Attachments of other kinds were
+     * ignored and are not counted.
+     */
+open func attachmentCount() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_method_registrationresult_attachment_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the names of the account's other authenticators known to the Approving
      * Authenticator.
      */
@@ -8575,7 +8774,8 @@ open func authenticators() -> [KnownAuthenticator]  {
 }
     
     /**
-     * Returns whether the Approving Authenticator included a credential vault backup.
+     * Returns whether the Approving Authenticator included a vault with the credentials the
+     * user selected.
      *
      * The vault bytes themselves are returned in [`Registered::vault_backup`] only after
      * [`RegistrationRequester::verify`](super::RegistrationRequester::verify) confirms the
@@ -11113,11 +11313,6 @@ public struct ApprovalOutcome: Equatable, Hashable {
      */
     public var result: ApprovalResult
     /**
-     * Whether the vault was left out because it exceeds [`MAX_VAULT_SIZE`](super::MAX_VAULT_SIZE).
-     * The host must tell the user that the vault was not shared.
-     */
-    public var vaultOmitted: Bool
-    /**
      * Whether the response was delivered.
      */
     public var delivered: Bool
@@ -11129,14 +11324,9 @@ public struct ApprovalOutcome: Equatable, Hashable {
          * Whether the authenticator was registered.
          */result: ApprovalResult, 
         /**
-         * Whether the vault was left out because it exceeds [`MAX_VAULT_SIZE`](super::MAX_VAULT_SIZE).
-         * The host must tell the user that the vault was not shared.
-         */vaultOmitted: Bool, 
-        /**
          * Whether the response was delivered.
          */delivered: Bool) {
         self.result = result
-        self.vaultOmitted = vaultOmitted
         self.delivered = delivered
     }
 
@@ -11157,14 +11347,12 @@ public struct FfiConverterTypeApprovalOutcome: FfiConverterRustBuffer {
         return
             try ApprovalOutcome(
                 result: FfiConverterTypeApprovalResult.read(from: &buf), 
-                vaultOmitted: FfiConverterBool.read(from: &buf), 
                 delivered: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: ApprovalOutcome, into buf: inout [UInt8]) {
         FfiConverterTypeApprovalResult.write(value.result, into: &buf)
-        FfiConverterBool.write(value.vaultOmitted, into: &buf)
         FfiConverterBool.write(value.delivered, into: &buf)
     }
 }
@@ -11450,20 +11638,96 @@ public func FfiConverterTypeCredentialRecord_lower(_ value: CredentialRecord) ->
 
 
 /**
+ * What the user chose to transfer to the new authenticator, passed to
+ * [`CheckedRegistration::approve`](super::CheckedRegistration::approve). The default transfers
+ * nothing.
+ */
+public struct CredentialTransfer: Equatable, Hashable {
+    /**
+     * The `CredentialStore::export_vault_for_issuer_schemas` output for the issuer schemas the
+     * user selected, or `None` if the user selected no credentials.
+     */
+    public var vault: Data?
+    /**
+     * Data to transfer outside the vault. An attachment tied to a credential belongs here only
+     * if that credential is in `vault`; one tied to no credential may be sent without a vault.
+     */
+    public var attachments: [RegistrationAttachment]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The `CredentialStore::export_vault_for_issuer_schemas` output for the issuer schemas the
+         * user selected, or `None` if the user selected no credentials.
+         */vault: Data?, 
+        /**
+         * Data to transfer outside the vault. An attachment tied to a credential belongs here only
+         * if that credential is in `vault`; one tied to no credential may be sent without a vault.
+         */attachments: [RegistrationAttachment]) {
+        self.vault = vault
+        self.attachments = attachments
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CredentialTransfer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCredentialTransfer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CredentialTransfer {
+        return
+            try CredentialTransfer(
+                vault: FfiConverterOptionData.read(from: &buf), 
+                attachments: FfiConverterSequenceTypeRegistrationAttachment.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CredentialTransfer, into buf: inout [UInt8]) {
+        FfiConverterOptionData.write(value.vault, into: &buf)
+        FfiConverterSequenceTypeRegistrationAttachment.write(value.attachments, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCredentialTransfer_lift(_ buf: RustBuffer) throws -> CredentialTransfer {
+    return try FfiConverterTypeCredentialTransfer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCredentialTransfer_lower(_ value: CredentialTransfer) -> RustBuffer {
+    return FfiConverterTypeCredentialTransfer.lower(value)
+}
+
+
+/**
  * What the app supplies for a Proof of Embedding Similarity, besides the request.
  *
- * `WalletKit` keeps no Personal Custody Package, so the app reads the Credential image and its
- * `hashes.json` from it for each proof.
+ * `WalletKit` keeps no custody package, so the app reads the Credential image and what binds it
+ * to the Credential from it for each proof.
  */
 public struct EmbeddingSimilarityInputs: Equatable, Hashable {
     /**
-     * The PCP thumbnail that `hashes_json` lists.
+     * The Credential image: the PCP thumbnail that `hashes.json` lists for the `PoH` Credential,
+     * or the face custody package's `face_image.png` for the Selfie Check Credential.
      */
     public var credentialImage: Data
     /**
-     * The PCP's Orb-signed `hashes.json`, to which the `PoH` Credential's claim 0 commits.
+     * What the requested Credential commits to, which binds `credential_image` to it.
      */
-    public var hashesJson: Data
+    public var binding: CredentialImageBinding
     /**
      * The live capture the pipeline compares, labeled as the pipeline's `live_capture` input,
      * e.g. `live_frame`. It is the one to send the RP when the request asks for it
@@ -11487,11 +11751,12 @@ public struct EmbeddingSimilarityInputs: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * The PCP thumbnail that `hashes_json` lists.
+         * The Credential image: the PCP thumbnail that `hashes.json` lists for the `PoH` Credential,
+         * or the face custody package's `face_image.png` for the Selfie Check Credential.
          */credentialImage: Data, 
         /**
-         * The PCP's Orb-signed `hashes.json`, to which the `PoH` Credential's claim 0 commits.
-         */hashesJson: Data, 
+         * What the requested Credential commits to, which binds `credential_image` to it.
+         */binding: CredentialImageBinding, 
         /**
          * The live capture the pipeline compares, labeled as the pipeline's `live_capture` input,
          * e.g. `live_frame`. It is the one to send the RP when the request asks for it
@@ -11508,7 +11773,7 @@ public struct EmbeddingSimilarityInputs: Equatable, Hashable {
          * for a request without a challenge.
          */challenge: Data?) {
         self.credentialImage = credentialImage
-        self.hashesJson = hashesJson
+        self.binding = binding
         self.liveCapture = liveCapture
         self.evidence = evidence
         self.challenge = challenge
@@ -11531,7 +11796,7 @@ public struct FfiConverterTypeEmbeddingSimilarityInputs: FfiConverterRustBuffer 
         return
             try EmbeddingSimilarityInputs(
                 credentialImage: FfiConverterData.read(from: &buf), 
-                hashesJson: FfiConverterData.read(from: &buf), 
+                binding: FfiConverterTypeCredentialImageBinding.read(from: &buf), 
                 liveCapture: FfiConverterTypeLabeledInput.read(from: &buf), 
                 evidence: FfiConverterSequenceTypeLabeledInput.read(from: &buf), 
                 challenge: FfiConverterOptionData.read(from: &buf)
@@ -11540,7 +11805,7 @@ public struct FfiConverterTypeEmbeddingSimilarityInputs: FfiConverterRustBuffer 
 
     public static func write(_ value: EmbeddingSimilarityInputs, into buf: inout [UInt8]) {
         FfiConverterData.write(value.credentialImage, into: &buf)
-        FfiConverterData.write(value.hashesJson, into: &buf)
+        FfiConverterTypeCredentialImageBinding.write(value.binding, into: &buf)
         FfiConverterTypeLabeledInput.write(value.liveCapture, into: &buf)
         FfiConverterSequenceTypeLabeledInput.write(value.evidence, into: &buf)
         FfiConverterOptionData.write(value.challenge, into: &buf)
@@ -11643,6 +11908,164 @@ public func FfiConverterTypeEmbeddingSimilarityRequest_lift(_ buf: RustBuffer) t
 #endif
 public func FfiConverterTypeEmbeddingSimilarityRequest_lower(_ value: EmbeddingSimilarityRequest) -> RustBuffer {
     return FfiConverterTypeEmbeddingSimilarityRequest.lower(value)
+}
+
+
+/**
+ * One AMPC share of the face of a Selfie Check enrollment.
+ */
+public struct FaceAmpcShare: Equatable, Hashable {
+    /**
+     * The share format version.
+     */
+    public var version: String
+    /**
+     * The encoded share.
+     */
+    public var shareData: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The share format version.
+         */version: String, 
+        /**
+         * The encoded share.
+         */shareData: String) {
+        self.version = version
+        self.shareData = shareData
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FaceAmpcShare: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFaceAmpcShare: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FaceAmpcShare {
+        return
+            try FaceAmpcShare(
+                version: FfiConverterString.read(from: &buf), 
+                shareData: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FaceAmpcShare, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.shareData, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaceAmpcShare_lift(_ buf: RustBuffer) throws -> FaceAmpcShare {
+    return try FfiConverterTypeFaceAmpcShare.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaceAmpcShare_lower(_ value: FaceAmpcShare) -> RustBuffer {
+    return FfiConverterTypeFaceAmpcShare.lower(value)
+}
+
+
+/**
+ * One face embedding of a Selfie Check enrollment, with its metadata.
+ */
+public struct FaceEmbedding: Equatable, Hashable {
+    /**
+     * The encoded embedding.
+     */
+    public var embedding: String
+    /**
+     * The embedding type.
+     */
+    public var embeddingType: String
+    /**
+     * The embedding version.
+     */
+    public var embeddingVersion: String
+    /**
+     * The inference backend that computed the embedding.
+     */
+    public var embeddingInferenceBackend: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The encoded embedding.
+         */embedding: String, 
+        /**
+         * The embedding type.
+         */embeddingType: String, 
+        /**
+         * The embedding version.
+         */embeddingVersion: String, 
+        /**
+         * The inference backend that computed the embedding.
+         */embeddingInferenceBackend: String) {
+        self.embedding = embedding
+        self.embeddingType = embeddingType
+        self.embeddingVersion = embeddingVersion
+        self.embeddingInferenceBackend = embeddingInferenceBackend
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FaceEmbedding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFaceEmbedding: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FaceEmbedding {
+        return
+            try FaceEmbedding(
+                embedding: FfiConverterString.read(from: &buf), 
+                embeddingType: FfiConverterString.read(from: &buf), 
+                embeddingVersion: FfiConverterString.read(from: &buf), 
+                embeddingInferenceBackend: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FaceEmbedding, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.embedding, into: &buf)
+        FfiConverterString.write(value.embeddingType, into: &buf)
+        FfiConverterString.write(value.embeddingVersion, into: &buf)
+        FfiConverterString.write(value.embeddingInferenceBackend, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaceEmbedding_lift(_ buf: RustBuffer) throws -> FaceEmbedding {
+    return try FfiConverterTypeFaceEmbedding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaceEmbedding_lower(_ value: FaceEmbedding) -> RustBuffer {
+    return FfiConverterTypeFaceEmbedding.lower(value)
 }
 
 
@@ -12282,10 +12705,18 @@ public struct Registered {
      */
     public var authenticator: Authenticator
     /**
-     * The shared `CredentialStore::export_vault_for_backup` output, to import with
-     * `CredentialStore::merge_vault_from_backup` once storage is initialized.
+     * The `CredentialStore::export_vault_for_issuer_schemas` output for the credentials the
+     * user selected on the Approving Authenticator, to import with
+     * `CredentialStore::merge_vault_from_backup` once storage is initialized. `None` if the
+     * user selected none.
      */
     public var vaultBackup: Data?
+    /**
+     * The received attachments whose kind this session declared in
+     * `supported_attachment_kinds`, to hand to the code that handles each kind as untrusted
+     * input. Attachments of other kinds were ignored. They may be present without a vault.
+     */
+    public var attachments: [RegistrationAttachment]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -12294,11 +12725,19 @@ public struct Registered {
          * The new authenticator. Its storage is not initialized yet.
          */authenticator: Authenticator, 
         /**
-         * The shared `CredentialStore::export_vault_for_backup` output, to import with
-         * `CredentialStore::merge_vault_from_backup` once storage is initialized.
-         */vaultBackup: Data?) {
+         * The `CredentialStore::export_vault_for_issuer_schemas` output for the credentials the
+         * user selected on the Approving Authenticator, to import with
+         * `CredentialStore::merge_vault_from_backup` once storage is initialized. `None` if the
+         * user selected none.
+         */vaultBackup: Data?, 
+        /**
+         * The received attachments whose kind this session declared in
+         * `supported_attachment_kinds`, to hand to the code that handles each kind as untrusted
+         * input. Attachments of other kinds were ignored. They may be present without a vault.
+         */attachments: [RegistrationAttachment]) {
         self.authenticator = authenticator
         self.vaultBackup = vaultBackup
+        self.attachments = attachments
     }
 
     
@@ -12318,13 +12757,15 @@ public struct FfiConverterTypeRegistered: FfiConverterRustBuffer {
         return
             try Registered(
                 authenticator: FfiConverterTypeAuthenticator.read(from: &buf), 
-                vaultBackup: FfiConverterOptionData.read(from: &buf)
+                vaultBackup: FfiConverterOptionData.read(from: &buf), 
+                attachments: FfiConverterSequenceTypeRegistrationAttachment.read(from: &buf)
         )
     }
 
     public static func write(_ value: Registered, into buf: inout [UInt8]) {
         FfiConverterTypeAuthenticator.write(value.authenticator, into: &buf)
         FfiConverterOptionData.write(value.vaultBackup, into: &buf)
+        FfiConverterSequenceTypeRegistrationAttachment.write(value.attachments, into: &buf)
     }
 }
 
@@ -12341,6 +12782,80 @@ public func FfiConverterTypeRegistered_lift(_ buf: RustBuffer) throws -> Registe
 #endif
 public func FfiConverterTypeRegistered_lower(_ value: Registered) -> RustBuffer {
     return FfiConverterTypeRegistered.lower(value)
+}
+
+
+/**
+ * Data transferred to the new authenticator outside the vault, e.g. a Personal Custody
+ * Package.
+ *
+ * `WalletKit` carries `data` without interpreting it. The host passes it to the code that
+ * handles `kind`, which must treat received data as untrusted input. The data may be
+ * biometric: never log it.
+ */
+public struct RegistrationAttachment: Equatable, Hashable {
+    /**
+     * The kind of attachment, which decides how `data` is handled.
+     */
+    public var kind: String
+    /**
+     * The attachment bytes.
+     */
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The kind of attachment, which decides how `data` is handled.
+         */kind: String, 
+        /**
+         * The attachment bytes.
+         */data: Data) {
+        self.kind = kind
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RegistrationAttachment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRegistrationAttachment: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RegistrationAttachment {
+        return
+            try RegistrationAttachment(
+                kind: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RegistrationAttachment, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRegistrationAttachment_lift(_ buf: RustBuffer) throws -> RegistrationAttachment {
+    return try FfiConverterTypeRegistrationAttachment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRegistrationAttachment_lower(_ value: RegistrationAttachment) -> RustBuffer {
+    return FfiConverterTypeRegistrationAttachment.lower(value)
 }
 
 
@@ -12584,6 +13099,96 @@ public func FfiConverterTypeRequestIntegritySession_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypeRequestIntegritySession_lower(_ value: RequestIntegritySession) -> RustBuffer {
     return FfiConverterTypeRequestIntegritySession.lower(value)
+}
+
+
+/**
+ * The face custody package of a Selfie Check Credential, besides its `face_image.png`, which is
+ * the Credential image.
+ */
+public struct SelfieCheckEnrollment: Equatable, Hashable {
+    /**
+     * The face embeddings, in the Credential's order.
+     */
+    public var embeddings: [FaceEmbedding]
+    /**
+     * The enrollment capture's identifier.
+     */
+    public var captureId: String
+    /**
+     * The enrollment capture's time, in Unix seconds.
+     */
+    public var capturedAt: UInt64
+    /**
+     * The three AMPC shares of the face, in the Credential's order.
+     */
+    public var shares: [FaceAmpcShare]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The face embeddings, in the Credential's order.
+         */embeddings: [FaceEmbedding], 
+        /**
+         * The enrollment capture's identifier.
+         */captureId: String, 
+        /**
+         * The enrollment capture's time, in Unix seconds.
+         */capturedAt: UInt64, 
+        /**
+         * The three AMPC shares of the face, in the Credential's order.
+         */shares: [FaceAmpcShare]) {
+        self.embeddings = embeddings
+        self.captureId = captureId
+        self.capturedAt = capturedAt
+        self.shares = shares
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SelfieCheckEnrollment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSelfieCheckEnrollment: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SelfieCheckEnrollment {
+        return
+            try SelfieCheckEnrollment(
+                embeddings: FfiConverterSequenceTypeFaceEmbedding.read(from: &buf), 
+                captureId: FfiConverterString.read(from: &buf), 
+                capturedAt: FfiConverterUInt64.read(from: &buf), 
+                shares: FfiConverterSequenceTypeFaceAmpcShare.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SelfieCheckEnrollment, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeFaceEmbedding.write(value.embeddings, into: &buf)
+        FfiConverterString.write(value.captureId, into: &buf)
+        FfiConverterUInt64.write(value.capturedAt, into: &buf)
+        FfiConverterSequenceTypeFaceAmpcShare.write(value.shares, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSelfieCheckEnrollment_lift(_ buf: RustBuffer) throws -> SelfieCheckEnrollment {
+    return try FfiConverterTypeSelfieCheckEnrollment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSelfieCheckEnrollment_lower(_ value: SelfieCheckEnrollment) -> RustBuffer {
+    return FfiConverterTypeSelfieCheckEnrollment.lower(value)
 }
 
 
@@ -12971,6 +13576,32 @@ enum ApproverError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
      */
     case ApproverMismatch
     /**
+     * The supplied vault and attachments together exceed
+     * [`MAX_TRANSFER_SIZE`](super::MAX_TRANSFER_SIZE). Nothing was submitted or sent; the host
+     * may retry with a smaller selection or abort the checked session.
+     */
+    case TransferTooLarge
+    /**
+     * The kind of a supplied attachment is not in the request's `supported_attachment_kinds`,
+     * or the request has none. Nothing was submitted or sent; the host may retry without the
+     * attachment or abort the checked session.
+     */
+    case UnsupportedAttachment(
+        /**
+         * The kind of the offending attachment, as the host supplied it.
+         */kind: String
+    )
+    /**
+     * The response cannot be encoded for a reason other than its size, e.g. a known
+     * authenticator's `pubkey_id` is out of range. Nothing was submitted or sent; the host may
+     * retry with corrected input or abort the checked session.
+     */
+    case InvalidResponse(
+        /**
+         * What is wrong with the response.
+         */problem: String
+    )
+    /**
      * This step was already taken, so the registration has moved on or ended.
      */
     case AlreadyHandled
@@ -13028,7 +13659,14 @@ public struct FfiConverterTypeApproverError: FfiConverterRustBuffer {
             try FfiConverterTypeTransportError.read(from: &buf)
             )
         case 10: return .ApproverMismatch
-        case 11: return .AlreadyHandled
+        case 11: return .TransferTooLarge
+        case 12: return .UnsupportedAttachment(
+            kind: try FfiConverterString.read(from: &buf)
+            )
+        case 13: return .InvalidResponse(
+            problem: try FfiConverterString.read(from: &buf)
+            )
+        case 14: return .AlreadyHandled
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -13090,8 +13728,22 @@ public struct FfiConverterTypeApproverError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(10))
         
         
-        case .AlreadyHandled:
+        case .TransferTooLarge:
             writeInt(&buf, Int32(11))
+        
+        
+        case let .UnsupportedAttachment(kind):
+            writeInt(&buf, Int32(12))
+            FfiConverterString.write(kind, into: &buf)
+            
+        
+        case let .InvalidResponse(problem):
+            writeInt(&buf, Int32(13))
+            FfiConverterString.write(problem, into: &buf)
+            
+        
+        case .AlreadyHandled:
+            writeInt(&buf, Int32(14))
         
         }
     }
@@ -13229,7 +13881,7 @@ enum BridgeError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Json(String
     )
     /**
-     * The bridge response exceeded the bridge's body limit.
+     * The bridge response exceeded the largest body this client reads.
      */
     case TooLarge
     /**
@@ -13446,6 +14098,94 @@ public func FfiConverterTypeCredentialConstraintsCheckError_lower(_ value: Crede
 
 
 /**
+ * How the requested Credential commits to the Credential image (WIP-202 §4.1).
+ */
+
+public enum CredentialImageBinding: Equatable, Hashable {
+    
+    /**
+     * The `PoH` Credential, whose claim 0 commits to the PCP's `hashes.json`.
+     */
+    case orb(
+        /**
+         * The PCP's Orb-signed `hashes.json`, which lists the thumbnail.
+         */hashesJson: Data
+    )
+    /**
+     * The Selfie Check Credential, whose `associated_data_hash` commits to the face custody
+     * package.
+     */
+    case selfieCheck(
+        /**
+         * The face custody package, besides its face image.
+         */enrollment: SelfieCheckEnrollment
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CredentialImageBinding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCredentialImageBinding: FfiConverterRustBuffer {
+    typealias SwiftType = CredentialImageBinding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CredentialImageBinding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .orb(hashesJson: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .selfieCheck(enrollment: try FfiConverterTypeSelfieCheckEnrollment.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CredentialImageBinding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .orb(hashesJson):
+            writeInt(&buf, Int32(1))
+            FfiConverterData.write(hashesJson, into: &buf)
+            
+        
+        case let .selfieCheck(enrollment):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeSelfieCheckEnrollment.write(enrollment, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCredentialImageBinding_lift(_ buf: RustBuffer) throws -> CredentialImageBinding {
+    return try FfiConverterTypeCredentialImageBinding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCredentialImageBinding_lower(_ value: CredentialImageBinding) -> RustBuffer {
+    return FfiConverterTypeCredentialImageBinding.lower(value)
+}
+
+
+
+/**
  * A `CredentialType` represents a specific credential which can be presented by a World ID holder.
  *
  * For example, if a World ID is Orb-verified, the holder can use their `Orb` credential to prove they have a
@@ -13552,6 +14292,9 @@ public func FfiConverterTypeCredentialType_lower(_ value: CredentialType) -> Rus
 
 /**
  * The outcome of a Proof of Embedding Similarity.
+ *
+ * A `debug_report` holds Engine-defined bytes that may describe biometric data. It must not be
+ * forwarded without the user's explicit consent, and then only to the Engine Provider.
  */
 
 public enum EmbeddingSimilarityOutcome {
@@ -13564,19 +14307,19 @@ public enum EmbeddingSimilarityOutcome {
          * The response for the RP.
          */response: ProofResponse, 
         /**
-         * Engine diagnostics, not covered by the proof.
-         */debugReport: FlamingoDebugReport
+         * Engine diagnostics, if the Engine produced any. The proof does not cover them.
+         */debugReport: Data?
     )
     /**
      * The Verifier reported a rejection, so no proof was generated.
      */
     case rejected(
         /**
-         * Structured input or biometric rejection.
+         * Why the Verifier or the Engine rejected the request.
          */reason: FlamingoMatchRejection, 
         /**
-         * Engine diagnostics, if produced before rejection.
-         */debugReport: FlamingoDebugReport
+         * Engine diagnostics, if the Engine ran and produced any.
+         */debugReport: Data?
     )
 
 
@@ -13599,10 +14342,10 @@ public struct FfiConverterTypeEmbeddingSimilarityOutcome: FfiConverterRustBuffer
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .proven(response: try FfiConverterTypeProofResponse.read(from: &buf), debugReport: try FfiConverterTypeFlamingoDebugReport.read(from: &buf)
+        case 1: return .proven(response: try FfiConverterTypeProofResponse.read(from: &buf), debugReport: try FfiConverterOptionData.read(from: &buf)
         )
         
-        case 2: return .rejected(reason: try FfiConverterTypeFlamingoMatchRejection.read(from: &buf), debugReport: try FfiConverterTypeFlamingoDebugReport.read(from: &buf)
+        case 2: return .rejected(reason: try FfiConverterTypeFlamingoMatchRejection.read(from: &buf), debugReport: try FfiConverterOptionData.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -13616,13 +14359,13 @@ public struct FfiConverterTypeEmbeddingSimilarityOutcome: FfiConverterRustBuffer
         case let .proven(response,debugReport):
             writeInt(&buf, Int32(1))
             FfiConverterTypeProofResponse.write(response, into: &buf)
-            FfiConverterTypeFlamingoDebugReport.write(debugReport, into: &buf)
+            FfiConverterOptionData.write(debugReport, into: &buf)
             
         
         case let .rejected(reason,debugReport):
             writeInt(&buf, Int32(2))
             FfiConverterTypeFlamingoMatchRejection.write(reason, into: &buf)
-            FfiConverterTypeFlamingoDebugReport.write(debugReport, into: &buf)
+            FfiConverterOptionData.write(debugReport, into: &buf)
             
         }
     }
@@ -13757,191 +14500,6 @@ public func FfiConverterTypeEnvironment_lift(_ buf: RustBuffer) throws -> Enviro
 #endif
 public func FfiConverterTypeEnvironment_lower(_ value: Environment) -> RustBuffer {
     return FfiConverterTypeEnvironment.lower(value)
-}
-
-
-
-/**
- * Comparison names match the worker protocol.
- */
-
-public enum FlamingoComparison: Equatable, Hashable {
-    
-    /**
-     * Orb credential versus live selfie.
-     */
-    case orbSelfie
-    /**
-     * Orb credential versus RTMS challenge.
-     */
-    case orbChallenge
-    /**
-     * Live selfie versus RTMS challenge.
-     */
-    case selfieChallenge
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoComparison: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoComparison: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoComparison
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoComparison {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .orbSelfie
-        
-        case 2: return .orbChallenge
-        
-        case 3: return .selfieChallenge
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoComparison, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .orbSelfie:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .orbChallenge:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .selfieChallenge:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoComparison_lift(_ buf: RustBuffer) throws -> FlamingoComparison {
-    return try FfiConverterTypeFlamingoComparison.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoComparison_lower(_ value: FlamingoComparison) -> RustBuffer {
-    return FfiConverterTypeFlamingoComparison.lower(value)
-}
-
-
-
-/**
- * Engine diagnostic delivery status. JSON is excluded from `Debug` output.
- *
- * A report may describe biometric data. It must not be forwarded without the user's explicit
- * consent, and then only to the Engine Provider.
- */
-
-public enum FlamingoDebugReport: Equatable, Hashable {
-    
-    /**
-     * Original Engine JSON without reserialization.
-     */
-    case available(
-        /**
-         * Bounded original UTF-8 JSON.
-         */json: String
-    )
-    /**
-     * The Engine did not produce a report, or did not run.
-     */
-    case notProduced
-    /**
-     * Entire report omitted while preserving the outcome.
-     */
-    case omittedTooLarge(
-        /**
-         * Original UTF-8 byte count.
-         */originalSizeBytes: UInt64
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoDebugReport: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoDebugReport: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoDebugReport
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoDebugReport {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .available(json: try FfiConverterString.read(from: &buf)
-        )
-        
-        case 2: return .notProduced
-        
-        case 3: return .omittedTooLarge(originalSizeBytes: try FfiConverterUInt64.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoDebugReport, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .available(json):
-            writeInt(&buf, Int32(1))
-            FfiConverterString.write(json, into: &buf)
-            
-        
-        case .notProduced:
-            writeInt(&buf, Int32(2))
-        
-        
-        case let .omittedTooLarge(originalSizeBytes):
-            writeInt(&buf, Int32(3))
-            FfiConverterUInt64.write(originalSizeBytes, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoDebugReport_lift(_ buf: RustBuffer) throws -> FlamingoDebugReport {
-    return try FfiConverterTypeFlamingoDebugReport.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoDebugReport_lower(_ value: FlamingoDebugReport) -> RustBuffer {
-    return FfiConverterTypeFlamingoDebugReport.lower(value)
 }
 
 
@@ -14204,576 +14762,6 @@ public func FfiConverterTypeFlamingoError_lower(_ value: FlamingoError) -> RustB
 
 
 /**
- * Image rejection reasons, without raw engine diagnostics.
- */
-
-public enum FlamingoImageFailureReason: Equatable, Hashable {
-    
-    /**
-     * Image decoding or dimension validation failed.
-     */
-    case invalidImage
-    /**
-     * Embedding generation failed.
-     */
-    case templateFailed
-    /**
-     * Too many faces.
-     */
-    case tooManyFaces
-    /**
-     * Image too dark.
-     */
-    case imageTooDark
-    /**
-     * Image too bright.
-     */
-    case imageTooBright
-    /**
-     * Illumination variance.
-     */
-    case illuminationVariance
-    /**
-     * Face too small.
-     */
-    case faceTooSmall
-    /**
-     * Face too big.
-     */
-    case faceTooBig
-    /**
-     * Face resolution too low.
-     */
-    case faceResolutionTooLow
-    /**
-     * Face too high.
-     */
-    case faceTooHigh
-    /**
-     * Face too low.
-     */
-    case faceTooLow
-    /**
-     * Face too far left.
-     */
-    case faceTooFarLeft
-    /**
-     * Face too far right.
-     */
-    case faceTooFarRight
-    /**
-     * Head pose yaw.
-     */
-    case headPoseYaw
-    /**
-     * Head pose pitch too high.
-     */
-    case headPosePitchTooHigh
-    /**
-     * Head pose pitch too low.
-     */
-    case headPosePitchTooLow
-    /**
-     * Head pose roll.
-     */
-    case headPoseRoll
-    /**
-     * Low quality.
-     */
-    case lowQuality
-    /**
-     * Sunglasses occlusion detected.
-     */
-    case sunglassesOcclusionDetected
-    /**
-     * Glasses occlusion detected.
-     */
-    case glassesOcclusionDetected
-    /**
-     * Mask occlusion detected.
-     */
-    case maskOcclusionDetected
-    /**
-     * Other occlusion detected.
-     */
-    case otherOcclusionDetected
-    /**
-     * Hair occlusion detected.
-     */
-    case hairOcclusionDetected
-    /**
-     * Fas occlusion detected.
-     */
-    case fasOcclusionDetected
-    /**
-     * Spoof detected.
-     */
-    case spoofDetected
-    /**
-     * Depth spoof detected.
-     */
-    case depthSpoofDetected
-    /**
-     * Thermal spoof detected.
-     */
-    case thermalSpoofDetected
-    /**
-     * Age below threshold.
-     */
-    case ageBelowThreshold
-    /**
-     * No face detected.
-     */
-    case noFaceDetected
-    /**
-     * Eyes closed.
-     */
-    case eyesClosed
-    /**
-     * Non neutral expression.
-     */
-    case nonNeutralExpression
-    /**
-     * Landmarks alignment.
-     */
-    case landmarksAlignment
-    /**
-     * Face overexposed.
-     */
-    case faceOverexposed
-    /**
-     * Face underexposed.
-     */
-    case faceUnderexposed
-    /**
-     * Segmentation occlusion proportion.
-     */
-    case segmentationOcclusionProportion
-    /**
-     * Bright artifacts.
-     */
-    case brightArtifacts
-    /**
-     * Light guard score too low.
-     */
-    case lightGuardScoreTooLow
-    /**
-     * Low contrast.
-     */
-    case lowContrast
-    /**
-     * Mesh expression score.
-     */
-    case meshExpressionScore
-    /**
-     * High color distortion.
-     */
-    case highColorDistortion
-    /**
-     * Uneven lighting.
-     */
-    case unevenLighting
-    /**
-     * Blurry face.
-     */
-    case blurryFace
-    /**
-     * Noisy thermal image.
-     */
-    case noisyThermalImage
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoImageFailureReason: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoImageFailureReason: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoImageFailureReason
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoImageFailureReason {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .invalidImage
-        
-        case 2: return .templateFailed
-        
-        case 3: return .tooManyFaces
-        
-        case 4: return .imageTooDark
-        
-        case 5: return .imageTooBright
-        
-        case 6: return .illuminationVariance
-        
-        case 7: return .faceTooSmall
-        
-        case 8: return .faceTooBig
-        
-        case 9: return .faceResolutionTooLow
-        
-        case 10: return .faceTooHigh
-        
-        case 11: return .faceTooLow
-        
-        case 12: return .faceTooFarLeft
-        
-        case 13: return .faceTooFarRight
-        
-        case 14: return .headPoseYaw
-        
-        case 15: return .headPosePitchTooHigh
-        
-        case 16: return .headPosePitchTooLow
-        
-        case 17: return .headPoseRoll
-        
-        case 18: return .lowQuality
-        
-        case 19: return .sunglassesOcclusionDetected
-        
-        case 20: return .glassesOcclusionDetected
-        
-        case 21: return .maskOcclusionDetected
-        
-        case 22: return .otherOcclusionDetected
-        
-        case 23: return .hairOcclusionDetected
-        
-        case 24: return .fasOcclusionDetected
-        
-        case 25: return .spoofDetected
-        
-        case 26: return .depthSpoofDetected
-        
-        case 27: return .thermalSpoofDetected
-        
-        case 28: return .ageBelowThreshold
-        
-        case 29: return .noFaceDetected
-        
-        case 30: return .eyesClosed
-        
-        case 31: return .nonNeutralExpression
-        
-        case 32: return .landmarksAlignment
-        
-        case 33: return .faceOverexposed
-        
-        case 34: return .faceUnderexposed
-        
-        case 35: return .segmentationOcclusionProportion
-        
-        case 36: return .brightArtifacts
-        
-        case 37: return .lightGuardScoreTooLow
-        
-        case 38: return .lowContrast
-        
-        case 39: return .meshExpressionScore
-        
-        case 40: return .highColorDistortion
-        
-        case 41: return .unevenLighting
-        
-        case 42: return .blurryFace
-        
-        case 43: return .noisyThermalImage
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoImageFailureReason, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .invalidImage:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .templateFailed:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .tooManyFaces:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .imageTooDark:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .imageTooBright:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .illuminationVariance:
-            writeInt(&buf, Int32(6))
-        
-        
-        case .faceTooSmall:
-            writeInt(&buf, Int32(7))
-        
-        
-        case .faceTooBig:
-            writeInt(&buf, Int32(8))
-        
-        
-        case .faceResolutionTooLow:
-            writeInt(&buf, Int32(9))
-        
-        
-        case .faceTooHigh:
-            writeInt(&buf, Int32(10))
-        
-        
-        case .faceTooLow:
-            writeInt(&buf, Int32(11))
-        
-        
-        case .faceTooFarLeft:
-            writeInt(&buf, Int32(12))
-        
-        
-        case .faceTooFarRight:
-            writeInt(&buf, Int32(13))
-        
-        
-        case .headPoseYaw:
-            writeInt(&buf, Int32(14))
-        
-        
-        case .headPosePitchTooHigh:
-            writeInt(&buf, Int32(15))
-        
-        
-        case .headPosePitchTooLow:
-            writeInt(&buf, Int32(16))
-        
-        
-        case .headPoseRoll:
-            writeInt(&buf, Int32(17))
-        
-        
-        case .lowQuality:
-            writeInt(&buf, Int32(18))
-        
-        
-        case .sunglassesOcclusionDetected:
-            writeInt(&buf, Int32(19))
-        
-        
-        case .glassesOcclusionDetected:
-            writeInt(&buf, Int32(20))
-        
-        
-        case .maskOcclusionDetected:
-            writeInt(&buf, Int32(21))
-        
-        
-        case .otherOcclusionDetected:
-            writeInt(&buf, Int32(22))
-        
-        
-        case .hairOcclusionDetected:
-            writeInt(&buf, Int32(23))
-        
-        
-        case .fasOcclusionDetected:
-            writeInt(&buf, Int32(24))
-        
-        
-        case .spoofDetected:
-            writeInt(&buf, Int32(25))
-        
-        
-        case .depthSpoofDetected:
-            writeInt(&buf, Int32(26))
-        
-        
-        case .thermalSpoofDetected:
-            writeInt(&buf, Int32(27))
-        
-        
-        case .ageBelowThreshold:
-            writeInt(&buf, Int32(28))
-        
-        
-        case .noFaceDetected:
-            writeInt(&buf, Int32(29))
-        
-        
-        case .eyesClosed:
-            writeInt(&buf, Int32(30))
-        
-        
-        case .nonNeutralExpression:
-            writeInt(&buf, Int32(31))
-        
-        
-        case .landmarksAlignment:
-            writeInt(&buf, Int32(32))
-        
-        
-        case .faceOverexposed:
-            writeInt(&buf, Int32(33))
-        
-        
-        case .faceUnderexposed:
-            writeInt(&buf, Int32(34))
-        
-        
-        case .segmentationOcclusionProportion:
-            writeInt(&buf, Int32(35))
-        
-        
-        case .brightArtifacts:
-            writeInt(&buf, Int32(36))
-        
-        
-        case .lightGuardScoreTooLow:
-            writeInt(&buf, Int32(37))
-        
-        
-        case .lowContrast:
-            writeInt(&buf, Int32(38))
-        
-        
-        case .meshExpressionScore:
-            writeInt(&buf, Int32(39))
-        
-        
-        case .highColorDistortion:
-            writeInt(&buf, Int32(40))
-        
-        
-        case .unevenLighting:
-            writeInt(&buf, Int32(41))
-        
-        
-        case .blurryFace:
-            writeInt(&buf, Int32(42))
-        
-        
-        case .noisyThermalImage:
-            writeInt(&buf, Int32(43))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoImageFailureReason_lift(_ buf: RustBuffer) throws -> FlamingoImageFailureReason {
-    return try FfiConverterTypeFlamingoImageFailureReason.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoImageFailureReason_lower(_ value: FlamingoImageFailureReason) -> RustBuffer {
-    return FfiConverterTypeFlamingoImageFailureReason.lower(value)
-}
-
-
-
-/**
- * Image roles match the worker protocol.
- */
-
-public enum FlamingoImageRole: Equatable, Hashable {
-    
-    /**
-     * Orb credential image.
-     */
-    case orbCredential
-    /**
-     * Live capture.
-     */
-    case liveSelfie
-    /**
-     * RTMS challenge image.
-     */
-    case rtmsChallenge
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoImageRole: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoImageRole: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoImageRole
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoImageRole {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .orbCredential
-        
-        case 2: return .liveSelfie
-        
-        case 3: return .rtmsChallenge
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoImageRole, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .orbCredential:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .liveSelfie:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .rtmsChallenge:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoImageRole_lift(_ buf: RustBuffer) throws -> FlamingoImageRole {
-    return try FfiConverterTypeFlamingoImageRole.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoImageRole_lower(_ value: FlamingoImageRole) -> RustBuffer {
-    return FfiConverterTypeFlamingoImageRole.lower(value)
-}
-
-
-
-/**
  * Local input constraints exported to mobile callers.
  */
 
@@ -14859,159 +14847,25 @@ public func FfiConverterTypeFlamingoInputFailureKind_lower(_ value: FlamingoInpu
 
 
 /**
- * Worker input constraints exported to mobile callers.
- */
-
-public enum FlamingoInputFailureReason: Equatable, Hashable {
-    
-    /**
-     * A required image is missing.
-     */
-    case missingImage
-    /**
-     * A capture source is missing.
-     */
-    case missingSource
-    /**
-     * The selected matching frame is invalid.
-     */
-    case invalidMatchingFrame
-    /**
-     * An image buffer is empty.
-     */
-    case emptyImage
-    /**
-     * One image exceeded its size limit.
-     */
-    case imageTooLarge
-    /**
-     * All image bytes exceeded the combined limit.
-     */
-    case totalImagesTooLarge
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoInputFailureReason: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoInputFailureReason: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoInputFailureReason
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoInputFailureReason {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .missingImage
-        
-        case 2: return .missingSource
-        
-        case 3: return .invalidMatchingFrame
-        
-        case 4: return .emptyImage
-        
-        case 5: return .imageTooLarge
-        
-        case 6: return .totalImagesTooLarge
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoInputFailureReason, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .missingImage:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .missingSource:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .invalidMatchingFrame:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .emptyImage:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .imageTooLarge:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .totalImagesTooLarge:
-            writeInt(&buf, Int32(6))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoInputFailureReason_lift(_ buf: RustBuffer) throws -> FlamingoInputFailureReason {
-    return try FfiConverterTypeFlamingoInputFailureReason.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoInputFailureReason_lower(_ value: FlamingoInputFailureReason) -> RustBuffer {
-    return FfiConverterTypeFlamingoInputFailureReason.lower(value)
-}
-
-
-
-/**
- * A rejection reported inside encryption; not a signed statement.
+ * Why the Verifier answered without a Flamingo Token (WIP-201 §4.5.1). A rejection is reported
+ * inside encryption; it is not a signed statement.
  */
 
 public enum FlamingoMatchRejection: Equatable, Hashable {
     
     /**
-     * The request broke a WIP-201 bound.
+     * The request does not meet the WIP-201 request formats or does not fit the Verifier's
+     * release.
      */
-    case malformedInputs
+    case malformedRequest
     /**
-     * The request exceeds the Verifier's request size limit.
-     */
-    case requestTooLarge
-    /**
-     * The request expired before the Verifier received it, or expires too far ahead of the
-     * Verifier's clock.
+     * The request expired before the Verifier received it.
      */
     case expired
     /**
-     * This audience and nonce have already been used.
+     * The Verifier has already seen this audience and nonce.
      */
     case replayed
-    /**
-     * The Engine missed its final response slot; this is an infrastructure failure.
-     */
-    case engineTimeout
-    /**
-     * The Engine does not define the pipeline, or the entries do not fit its layout.
-     */
-    case unsupportedPipeline
-    /**
-     * The Engine does not define the match strictness level.
-     */
-    case unsupportedMatchStrictness
-    /**
-     * The Authenticator Assertion did not verify.
-     */
-    case aatRejected
     /**
      * The RP is billed and the request carried no billing nullifier (WIP-107 §4.7). The
      * World ID has already registered again and resent, so retrying at once will not help.
@@ -15024,53 +14878,18 @@ public enum FlamingoMatchRejection: Equatable, Hashable {
      */
     case billingUnregistered
     /**
-     * Exact malformed-input reason and the location/limit supplied by the service.
+     * The Engine missed its final response slot; this is an infrastructure failure.
      */
-    case inputRejected(
-        /**
-         * Failed constraint.
-         */reason: FlamingoInputFailureReason, 
-        /**
-         * Semantic image role, if supplied.
-         */image: FlamingoImageRole?, 
-        /**
-         * Size limit, when supplied.
-         */limitBytes: UInt64?
-    )
+    case engineTimeout
     /**
-     * A comparison did not meet the requested match strictness.
+     * The Engine ran and did not pass.
      */
-    case matchBelowThreshold(
+    case engineRejected(
         /**
-         * The comparison that failed.
-         */comparison: FlamingoComparison
+         * The Engine's error code, which the errors of the attested release manifest describe,
+         * or `0xFFFF` for a code that the release does not list.
+         */code: UInt16
     )
-    /**
-     * A named image could not pass analysis.
-     */
-    case imageRejected(
-        /**
-         * Image bytes or semantic image role.
-         */image: FlamingoImageRole, 
-        /**
-         * Approved validation reason.
-         */reason: FlamingoImageFailureReason, 
-        /**
-         * Frame/pair target, if the failure came from validation.
-         */target: FlamingoValidationTarget?
-    )
-    /**
-     * A named comparison failed.
-     */
-    case matchingFailed(
-        /**
-         * The comparison that failed.
-         */comparison: FlamingoComparison
-    )
-    /**
-     * An infrastructure failure, not a biological rejection.
-     */
-    case `internal`
 
 
 
@@ -15092,39 +14911,20 @@ public struct FfiConverterTypeFlamingoMatchRejection: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .malformedInputs
+        case 1: return .malformedRequest
         
-        case 2: return .requestTooLarge
+        case 2: return .expired
         
-        case 3: return .expired
+        case 3: return .replayed
         
-        case 4: return .replayed
+        case 4: return .billingNullifierRequired
         
-        case 5: return .engineTimeout
+        case 5: return .billingUnregistered
         
-        case 6: return .unsupportedPipeline
+        case 6: return .engineTimeout
         
-        case 7: return .unsupportedMatchStrictness
-        
-        case 8: return .aatRejected
-        
-        case 9: return .billingNullifierRequired
-        
-        case 10: return .billingUnregistered
-        
-        case 11: return .inputRejected(reason: try FfiConverterTypeFlamingoInputFailureReason.read(from: &buf), image: try FfiConverterOptionTypeFlamingoImageRole.read(from: &buf), limitBytes: try FfiConverterOptionUInt64.read(from: &buf)
+        case 7: return .engineRejected(code: try FfiConverterUInt16.read(from: &buf)
         )
-        
-        case 12: return .matchBelowThreshold(comparison: try FfiConverterTypeFlamingoComparison.read(from: &buf)
-        )
-        
-        case 13: return .imageRejected(image: try FfiConverterTypeFlamingoImageRole.read(from: &buf), reason: try FfiConverterTypeFlamingoImageFailureReason.read(from: &buf), target: try FfiConverterOptionTypeFlamingoValidationTarget.read(from: &buf)
-        )
-        
-        case 14: return .matchingFailed(comparison: try FfiConverterTypeFlamingoComparison.read(from: &buf)
-        )
-        
-        case 15: return .`internal`
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -15134,73 +14934,34 @@ public struct FfiConverterTypeFlamingoMatchRejection: FfiConverterRustBuffer {
         switch value {
         
         
-        case .malformedInputs:
+        case .malformedRequest:
             writeInt(&buf, Int32(1))
         
         
-        case .requestTooLarge:
+        case .expired:
             writeInt(&buf, Int32(2))
         
         
-        case .expired:
+        case .replayed:
             writeInt(&buf, Int32(3))
         
         
-        case .replayed:
+        case .billingNullifierRequired:
             writeInt(&buf, Int32(4))
         
         
-        case .engineTimeout:
+        case .billingUnregistered:
             writeInt(&buf, Int32(5))
         
         
-        case .unsupportedPipeline:
+        case .engineTimeout:
             writeInt(&buf, Int32(6))
         
         
-        case .unsupportedMatchStrictness:
+        case let .engineRejected(code):
             writeInt(&buf, Int32(7))
-        
-        
-        case .aatRejected:
-            writeInt(&buf, Int32(8))
-        
-        
-        case .billingNullifierRequired:
-            writeInt(&buf, Int32(9))
-        
-        
-        case .billingUnregistered:
-            writeInt(&buf, Int32(10))
-        
-        
-        case let .inputRejected(reason,image,limitBytes):
-            writeInt(&buf, Int32(11))
-            FfiConverterTypeFlamingoInputFailureReason.write(reason, into: &buf)
-            FfiConverterOptionTypeFlamingoImageRole.write(image, into: &buf)
-            FfiConverterOptionUInt64.write(limitBytes, into: &buf)
+            FfiConverterUInt16.write(code, into: &buf)
             
-        
-        case let .matchBelowThreshold(comparison):
-            writeInt(&buf, Int32(12))
-            FfiConverterTypeFlamingoComparison.write(comparison, into: &buf)
-            
-        
-        case let .imageRejected(image,reason,target):
-            writeInt(&buf, Int32(13))
-            FfiConverterTypeFlamingoImageRole.write(image, into: &buf)
-            FfiConverterTypeFlamingoImageFailureReason.write(reason, into: &buf)
-            FfiConverterOptionTypeFlamingoValidationTarget.write(target, into: &buf)
-            
-        
-        case let .matchingFailed(comparison):
-            writeInt(&buf, Int32(14))
-            FfiConverterTypeFlamingoComparison.write(comparison, into: &buf)
-            
-        
-        case .`internal`:
-            writeInt(&buf, Int32(15))
-        
         }
     }
 }
@@ -15303,101 +15064,6 @@ public func FfiConverterTypeFlamingoResponseStage_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeFlamingoResponseStage_lower(_ value: FlamingoResponseStage) -> RustBuffer {
     return FfiConverterTypeFlamingoResponseStage.lower(value)
-}
-
-
-
-/**
- * Capture validation targets exported to mobile callers.
- */
-
-public enum FlamingoValidationTarget: Equatable, Hashable {
-    
-    /**
-     * A single image.
-     */
-    case image
-    /**
-     * The illuminated frame.
-     */
-    case illuminatedFrame
-    /**
-     * The unilluminated frame.
-     */
-    case unilluminatedFrame
-    /**
-     * The complete challenge-response pair.
-     */
-    case lightGuardPair
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FlamingoValidationTarget: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFlamingoValidationTarget: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoValidationTarget
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlamingoValidationTarget {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .image
-        
-        case 2: return .illuminatedFrame
-        
-        case 3: return .unilluminatedFrame
-        
-        case 4: return .lightGuardPair
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FlamingoValidationTarget, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .image:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .illuminatedFrame:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .unilluminatedFrame:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .lightGuardPair:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoValidationTarget_lift(_ buf: RustBuffer) throws -> FlamingoValidationTarget {
-    return try FfiConverterTypeFlamingoValidationTarget.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFlamingoValidationTarget_lower(_ value: FlamingoValidationTarget) -> RustBuffer {
-    return FfiConverterTypeFlamingoValidationTarget.lower(value)
 }
 
 
@@ -18091,54 +17757,6 @@ fileprivate struct FfiConverterOptionTypeActivityFailureReason: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeFlamingoImageRole: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoImageRole?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeFlamingoImageRole.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeFlamingoImageRole.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeFlamingoValidationTarget: FfiConverterRustBuffer {
-    typealias SwiftType = FlamingoValidationTarget?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeFlamingoValidationTarget.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeFlamingoValidationTarget.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeLogLevel: FfiConverterRustBuffer {
     typealias SwiftType = LogLevel?
 
@@ -18227,6 +17845,54 @@ fileprivate struct FfiConverterOptionTypeWalletKitError: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeWalletKitError.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt64]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18410,6 +18076,56 @@ fileprivate struct FfiConverterSequenceTypeCredentialRecord: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFaceAmpcShare: FfiConverterRustBuffer {
+    typealias SwiftType = [FaceAmpcShare]
+
+    public static func write(_ value: [FaceAmpcShare], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFaceAmpcShare.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FaceAmpcShare] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FaceAmpcShare]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFaceAmpcShare.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFaceEmbedding: FfiConverterRustBuffer {
+    typealias SwiftType = [FaceEmbedding]
+
+    public static func write(_ value: [FaceEmbedding], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFaceEmbedding.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FaceEmbedding] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FaceEmbedding]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFaceEmbedding.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeKnownAuthenticator: FfiConverterRustBuffer {
     typealias SwiftType = [KnownAuthenticator]
 
@@ -18452,6 +18168,31 @@ fileprivate struct FfiConverterSequenceTypeLabeledInput: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLabeledInput.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRegistrationAttachment: FfiConverterRustBuffer {
+    typealias SwiftType = [RegistrationAttachment]
+
+    public static func write(_ value: [RegistrationAttachment], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRegistrationAttachment.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RegistrationAttachment] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RegistrationAttachment]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRegistrationAttachment.read(from: &buf))
         }
         return seq
     }
@@ -18883,6 +18624,19 @@ public func checkCredentialsAgainstProofRequest(request: ProofRequest, store: Cr
     )
 })
 }
+/**
+ * Returns the largest transfer of a registration in bytes ([`MAX_TRANSFER_SIZE`]).
+ *
+ * The vault and every attachment count together. `CheckedRegistration::approve` refuses a
+ * larger transfer with `ApproverError::TransferTooLarge`.
+ */
+public func registrationMaxTransferSize() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_walletkit_core_fn_func_registration_max_transfer_size(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -18918,6 +18672,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_func_check_credentials_against_proof_request() != 65024) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_func_registration_max_transfer_size() != 2571) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_authenticator_compute_credential_sub() != 33647) {
@@ -18974,7 +18731,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_authenticator_update_recovery_agent() != 20545) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_authenticator_generate_embedding_similarity_proof() != 16876) {
+    if (uniffi_walletkit_core_checksum_method_authenticator_embedding_similarity_credential() != 34145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_authenticator_generate_embedding_similarity_proof() != 55258) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_authenticator_destroy_storage() != 22479) {
@@ -19067,7 +18827,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_checkedregistration_abort() != 22990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_checkedregistration_approve() != 30515) {
+    if (uniffi_walletkit_core_checksum_method_checkedregistration_approve() != 42347) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_checkedregistration_class() != 33273) {
@@ -19080,6 +18840,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_checkedregistration_reject() != 46368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_checkedregistration_supported_attachment_kinds() != 35982) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_checkedregistration_supported_issuer_schema_ids() != 15526) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_checkedregistration_time_remaining_secs() != 47411) {
@@ -19095,6 +18861,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_incomingregistration_reject_name() != 56662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_incomingregistration_supported_attachment_kinds() != 30765) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_walletkit_core_checksum_method_incomingregistration_supported_issuer_schema_ids() != 14572) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_incomingregistration_time_remaining_secs() != 29304) {
@@ -19127,10 +18899,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_method_registrationrequester_verify_with_ohttp_defaults() != 4917) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_walletkit_core_checksum_method_registrationresult_attachment_count() != 21478) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_walletkit_core_checksum_method_registrationresult_authenticators() != 59734) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_method_registrationresult_has_vault() != 10268) {
+    if (uniffi_walletkit_core_checksum_method_registrationresult_has_vault() != 47078) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_method_registrationresult_leaf_index() != 64242) {
@@ -19424,7 +19199,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_walletkit_core_checksum_constructor_bridgeclient_with_base_url() != 8270) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_walletkit_core_checksum_constructor_registrationrequester_start() != 23099) {
+    if (uniffi_walletkit_core_checksum_constructor_registrationrequester_start() != 5350) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_walletkit_core_checksum_constructor_proofrequest_from_json() != 22984) {
